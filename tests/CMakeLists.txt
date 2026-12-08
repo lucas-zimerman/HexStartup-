@@ -41,3 +41,7 @@ file(MAKE_DIRECTORY "${TEST_INTERACTIVE_DIR}")
 add_test(NAME sample_interactive
     COMMAND test_interactive "${PROJECT_SOURCE_DIR}/sample"
     WORKING_DIRECTORY "${TEST_INTERACTIVE_DIR}")
+
+# Command line help: the arguments that ask for it, and its text.
+hexstartup_add_test_executable(test_help test_help.cpp ${PROJECT_SOURCE_DIR}/src/Help.cpp)
+add_test(NAME help COMMAND test_help)

@@ -31,6 +31,7 @@ Dependencies:
 ```sh
 HexStartup                              # interactive: asks for the image file
 HexStartup startup.png notch.png netnotch.ppm
+HexStartup --help                       # usage and the image formats this build reads (also -h, -?, /?)
 ```
 
 Images can be `.png` or `.ppm` (P6), with at most 16 colors. Other formats are handed to MT2D's sprite loader, so

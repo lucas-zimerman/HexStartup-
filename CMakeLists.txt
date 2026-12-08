@@ -74,6 +74,7 @@ endif()
 # --------------------------------------------------------------------------------------------
 add_executable(HexStartup
     src/Source.cpp
+    src/Help.cpp
     src/Interactive.cpp
     src/Preview.cpp
     src/Image.cpp

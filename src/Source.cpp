@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include <MT2D/MT2D.h>
 #include <MT2D/MT2D_Display.h>
@@ -12,6 +13,7 @@
 #include "Image.h"
 #include "Pixel.h"
 #include "Interactive.h"
+#include "Help.h"
 //#include "PPM.h"
 //#include "Hexen.h"
 
@@ -50,19 +52,41 @@ void SaveHexenLump(int Index) {
 }
 
 
+// Drawn on the MT2D screen, then waits for a key: the screen goes away on exit (SDL window, MS-DOS VGA, Sixel, and
+// the alternate screen ncurses uses on the terminal).
+static void ShowHelp(const char *program) {
+	static char text[2048];
+	Help_Text(text, sizeof(text), program);
+	MT2D_Clear_Main_Window();
+	int row = 0;
+	for (char *line = text; *line && row < MAX_VER - 2; row++) {
+		char *end = strchr(line, '\n');
+		if (end) {
+			*end = '\0';
+		}
+		insert_string_on_display(line, row, 0, DISPLAY_WINDOW1);
+		line = end ? end + 1 : line + strlen(line);
+	}
+	// Right under the help, not on the last row: an 80x24 terminal does not show row 25.
+	insert_string_on_display((char*)"Press any key to exit.", row + 1, 0, DISPLAY_WINDOW1);
+	MT2D_Draw_Window(DISPLAY_WINDOW1);
+	MT2D_Keyboard_keytouched();
+}
+
 /*
 void menu() {
 	draw
 }
 */
 int main(int argc, char *argv[]) {
-
-
 /*  MT2D STUFF*/
 	MT2D_Init();
 	screen_reset();
 	/*  ==========*/
-	if (argc == 1) {
+	if (argc == 2 && Help_IsHelpArg(argv[1])) {
+		ShowHelp(argv[0]);
+	}
+	else if (argc == 1) {
 		char *PATH = 0;
 		MT2D_FILE *test;
 		do {

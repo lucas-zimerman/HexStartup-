@@ -5,6 +5,7 @@
 // Convert_Files writes into the current directory, so ctest runs this from the output directory.
 //
 // usage: test_convert_files <sample dir>
+#include <algorithm>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -31,6 +32,44 @@ static void RemoveLumps() {
 	std::remove("STARTUP.DAT");
 	std::remove("NOTCH.DAT");
 	std::remove("NETNOTCH.DAT");
+}
+
+// A picker for the tests: counts its calls, answers Answer and sets the mode to Mode.
+static int g_pickCalls = 0;
+static bool g_pickAnswer = true;
+static DitherMode g_pickMode = DITHER_FLOYD;
+static bool TestPicker(const Pixel *title, int width, int height, const Pixel *palette, DitherSettings *settings) {
+	++g_pickCalls;
+	CHECK(title && palette && width == 640 && height == 480, "the picker got no TITLE or palette");
+	CHECK(settings->Mode == DITHER_FLOYD, "the picker does not start on FLOYD");
+	settings->Mode = g_pickMode;
+	return g_pickAnswer;
+}
+
+// The palette of STARTUP.DAT: 6 bit and all different. Returns it, empty when the file is wrong.
+static std::vector<Rgb> CheckReducedStartup() {
+	std::vector<Rgb> palette;
+	std::vector<unsigned char> d = ReadFile("STARTUP.DAT");
+	CHECK(d.size() == STARTUP_BYTES, "STARTUP.DAT has %zu bytes, expected %zu", d.size(), STARTUP_BYTES);
+	if (d.size() != STARTUP_BYTES) return palette;
+	for (int i = 0; i < 16; ++i) {
+		palette.push_back(Rgb{d[i * 3], d[i * 3 + 1], d[i * 3 + 2]});
+		CHECK(d[i * 3] < 64 && d[i * 3 + 1] < 64 && d[i * 3 + 2] < 64, "palette entry %d is not 6-bit", i);
+		for (int j = 0; j < i; ++j) {
+			CHECK(palette[i].r != palette[j].r || palette[i].g != palette[j].g || palette[i].b != palette[j].b,
+			      "palette entries %d and %d are the same color", j, i);
+		}
+	}
+	return palette;
+}
+
+static bool Convert(const std::vector<std::string> &files, HexenLumpSet *lumps, const ConvertOptions *options) {
+	Stub_ClearMessages();
+	RemoveLumps();
+	std::vector<std::string> copies = files;
+	std::vector<char*> paths;
+	for (std::string &f : copies) paths.push_back(&f[0]);
+	return Convert_Files(&paths[0], (int)paths.size(), lumps, options);
 }
 
 static bool Convert(const std::vector<std::string> &files, HexenLumpSet *lumps) {
@@ -82,6 +121,75 @@ int main(int argc, char **argv) {
 		ExpectNoMessages("notch + startup");
 		CHECK(ReadFile("NOTCH.DAT") == notch_dat, "NOTCH.DAT depends on the order of the files");
 		CheckStartup("STARTUP.DAT", startup_ref);
+	}
+
+	std::printf("-- 16 colors: the picker is not asked, the lumps are the same\n");
+	{
+		HexenLumpSet lumps;
+		CHECK(Convert({in + "startup.ppm", in + "notch.ppm"}, &lumps), "conversion failed");
+		const std::vector<unsigned char> startup_dat = ReadFile("STARTUP.DAT"), notch_dat = ReadFile("NOTCH.DAT");
+		for (int mode = 0; mode < DITHER_MODE_COUNT; mode++) {
+			DitherSettings fixed;
+			Dither_Defaults(&fixed, (DitherMode)mode);
+			ConvertOptions with_dither = { &fixed, 0 };
+			CHECK(Convert({in + "startup.ppm", in + "notch.ppm"}, &lumps, &with_dither), "conversion failed");
+			CHECK(ReadFile("STARTUP.DAT") == startup_dat && ReadFile("NOTCH.DAT") == notch_dat,
+			      "--dither=%s changes the lumps of a 16 color image", Dither_ModeName(mode));
+		}
+		g_pickCalls = 0;
+		ConvertOptions with_picker = { 0, TestPicker };
+		CHECK(Convert({in + "startup.ppm", in + "notch.ppm"}, &lumps, &with_picker), "conversion failed");
+		CHECK(g_pickCalls == 0, "the picker was asked about a 16 color image");
+		CHECK(ReadFile("STARTUP.DAT") == startup_dat, "the picker changes the lumps of a 16 color image");
+		ExpectNoMessages("16 colors with options");
+	}
+
+	std::printf("-- gradient.png (more than 16 colors): reduced to 16\n");
+	{
+		const std::string gradient = in + "gradient.png";
+		HexenLumpSet lumps;
+		std::vector<std::vector<unsigned char> > made;
+		for (int mode = 0; mode < DITHER_MODE_COUNT; mode++) {
+			DitherSettings fixed;
+			Dither_Defaults(&fixed, (DitherMode)mode);
+			ConvertOptions options = { &fixed, 0 };
+			CHECK(Convert({gradient, in + "notch.ppm"}, &lumps, &options), "%s: conversion failed",
+			      Dither_ModeName(mode));
+			ExpectNoMessages("gradient");
+			CHECK(lumps.Startup && lumps.Notch && lumps.Notch->Palette == lumps.Startup->Palette,
+			      "%s: the NOTCH does not share the STARTUP palette", Dither_ModeName(mode));
+			CheckReducedStartup();
+			CHECK(ReadFile("NOTCH.DAT").size() == NOTCH_BYTES, "NOTCH.DAT has the wrong size");
+			made.push_back(ReadFile("STARTUP.DAT"));
+			CHECK(Convert({gradient, in + "notch.ppm"}, &lumps, &options), "conversion failed");
+			CHECK(ReadFile("STARTUP.DAT") == made.back(), "%s: STARTUP.DAT differs between two runs",
+			      Dither_ModeName(mode));
+		}
+		CHECK(made[DITHER_FLOYD] != made[DITHER_NONE] && made[DITHER_ORDERED] != made[DITHER_NONE],
+		      "the dither modes give the same STARTUP.DAT");
+		CHECK(std::equal(made[0].begin(), made[0].begin() + PALETTE_BYTES, made[1].begin()),
+		      "the palette depends on the dither mode");
+
+		// No options: Floyd-Steinberg, no picker.
+		CHECK(Convert({gradient, in + "notch.ppm"}, &lumps), "conversion failed");
+		CHECK(ReadFile("STARTUP.DAT") == made[DITHER_FLOYD], "without options it is not Floyd-Steinberg");
+
+		// The picker is asked once, its choice is used.
+		g_pickCalls = 0;
+		g_pickAnswer = true;
+		g_pickMode = DITHER_ORDERED;
+		ConvertOptions with_picker = { 0, TestPicker };
+		CHECK(Convert({gradient, in + "notch.ppm"}, &lumps, &with_picker), "conversion failed");
+		CHECK(g_pickCalls == 1, "the picker was asked %d times", g_pickCalls);
+		CHECK(ReadFile("STARTUP.DAT") == made[DITHER_ORDERED], "the choice of the picker is not used");
+
+		// Cancelled: nothing written, no message.
+		g_pickAnswer = false;
+		CHECK(!Convert({gradient, in + "notch.ppm"}, &lumps, &with_picker), "a cancelled picker converted");
+		CHECK(!Exists("STARTUP.DAT") && !Exists("NOTCH.DAT"), "files written although the picker was cancelled");
+		CHECK(!lumps.Startup && !lumps.Notch, "lumps returned after a cancel");
+		ExpectNoMessages("cancelled picker");
+		g_pickAnswer = true;
 	}
 
 	std::printf("-- notch.ppm without a STARTUP image\n");

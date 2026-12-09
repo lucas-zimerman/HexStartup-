@@ -12,6 +12,7 @@ function(hexstartup_add_test_executable name)
         ${PROJECT_SOURCE_DIR}/src/PPM.cpp
         ${PROJECT_SOURCE_DIR}/src/_PNG.cpp
         ${PROJECT_SOURCE_DIR}/src/SpriteImage.cpp
+        ${PROJECT_SOURCE_DIR}/src/Quantize.cpp
     )
     target_include_directories(${name} PRIVATE ${PROJECT_SOURCE_DIR}/src)
     # mt2d is linked for its include paths and backend defines; the stubs provide every MT2D symbol the code uses.
@@ -49,3 +50,7 @@ add_test(NAME help COMMAND test_help)
 # Editor: the view, cursor and tabs logic and the preview screen (EditorModel.cpp), without the MT2D screen.
 hexstartup_add_test_executable(test_editor test_editor.cpp ${PROJECT_SOURCE_DIR}/src/EditorModel.cpp)
 add_test(NAME editor COMMAND test_editor)
+
+# Color reduction (Quantize.cpp): the palette and every dither mode, on sample/gradient.png.
+hexstartup_add_test_executable(test_quantize test_quantize.cpp)
+add_test(NAME quantize COMMAND test_quantize "${PROJECT_SOURCE_DIR}/sample")

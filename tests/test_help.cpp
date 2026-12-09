@@ -22,6 +22,19 @@ int main() {
 	      "another argument is taken as --show-editor");
 	CHECK(!Help_IsHelpArg("--show-editor"), "--show-editor is taken as help");
 
+	{
+		DitherMode mode = DITHER_ORDERED;
+		CHECK(Help_DitherArg("--dither=none", &mode) == 1 && mode == DITHER_NONE, "--dither=none is not taken");
+		CHECK(Help_DitherArg("--dither=fs", &mode) == 1 && mode == DITHER_FLOYD, "--dither=fs is not taken");
+		CHECK(Help_DitherArg("/dither=ordered", &mode) == 1 && mode == DITHER_ORDERED, "/dither=ordered is not taken");
+		CHECK(Help_DitherArg("--dither=floyd", &mode) == -1 && Help_DitherArg("--dither=", &mode) == -1,
+		      "a wrong --dither value is not refused");
+		CHECK(Help_DitherArg("--dither", &mode) == 0 && Help_DitherArg("startup.png", &mode) == 0 &&
+		          Help_DitherArg(0, &mode) == 0,
+		      "another argument is taken as --dither");
+		CHECK(!Help_IsHelpArg("--dither=fs") && !Help_IsShowEditorArg("--dither=fs"), "--dither is taken as another flag");
+	}
+
 	char buf[2048];
 	{
 		std::string text = Help_Text(buf, sizeof(buf), "HexStartup");

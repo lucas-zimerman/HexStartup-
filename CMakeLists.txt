@@ -87,6 +87,9 @@ add_executable(HexStartup
     src/Preview.cpp
     src/Editor.cpp
     src/EditorModel.cpp
+    src/EditorDraw.cpp
+    src/DitherPicker.cpp
+    src/Quantize.cpp
     src/Image.cpp
     src/Hexen.cpp
     src/PPM.cpp

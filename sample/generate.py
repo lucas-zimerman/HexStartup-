@@ -4,6 +4,7 @@
 Writes, next to this script:
   startup.png / startup.ppm  640x480, 16 colors  -> STARTUP.DAT
   notch.png   / notch.ppm    16x23, colors taken from the startup palette -> NOTCH.DAT
+  gradient.png               640x480, thousands of colors -> reduced to 16 (the DITHER picker, --dither)
 
 Requires Pillow (pip install pillow).
 
@@ -126,6 +127,34 @@ def make_notch():
     return img
 
 
+def make_gradient():
+    """A sky fading from violet into fire over a dark ground, with a sun: far more than 16 colors, for the color
+    reduction (Quantize.cpp). Plain arithmetic, no fonts, so it comes out the same everywhere."""
+    img = Image.new("RGB", (640, 480))
+    px = img.load()
+    stops = [(0.0, (24, 8, 48)), (0.45, (120, 32, 96)), (0.75, (232, 96, 32)), (1.0, (252, 220, 120))]
+    for y in range(480):
+        if y < 340:
+            t = y / 339
+            for i in range(len(stops) - 1):
+                if stops[i][0] <= t <= stops[i + 1][0]:
+                    (t0, a), (t1, b) = stops[i], stops[i + 1]
+                    f = (t - t0) / (t1 - t0)
+                    sky = tuple(int(a[c] + (b[c] - a[c]) * f) for c in range(3))
+                    break
+        for x in range(640):
+            if y < 340:
+                dx, dy = x - 320, y - 300
+                d = (dx * dx + dy * dy) ** 0.5
+                glow = max(0.0, 1.0 - d / 120.0)
+                px[x, y] = tuple(min(255, int(sky[c] + (255 - sky[c]) * glow * glow)) for c in range(3))
+            else:
+                t = (y - 340) / 139
+                shade = int(48 * (1 - t))
+                px[x, y] = (shade // 2 + x * 16 // 640, shade // 2, shade)
+    return img
+
+
 def save(img, name):
     img.save(os.path.join(HERE, name + ".png"), optimize=True)
     rgb = img.convert("RGB")
@@ -142,6 +171,9 @@ def main():
     missing = notch_colors - startup_colors
     assert not missing, "notch uses colors not in startup: %s" % missing
     print("startup: %d colors, notch: %d colors" % (len(startup_colors), len(notch_colors)))
+    gradient = make_gradient()
+    gradient.save(os.path.join(HERE, "gradient.png"), optimize=True)
+    print("gradient: %d colors" % len(gradient.getcolors(640 * 480)))
 
 
 if __name__ == "__main__":

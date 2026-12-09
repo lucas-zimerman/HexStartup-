@@ -12,6 +12,7 @@
 #include "Interactive.h"
 #include "Help.h"
 #include "Editor.h"
+#include "DitherPicker.h"
 
 char str_buffer[200];
 
@@ -70,11 +71,25 @@ int main(int argc, char *argv[]) {
 #endif
 	screen_reset();
 	/*  ==========*/
-	// The images on the command line, without --show-editor (anywhere in the list).
+	// The images on the command line, without --show-editor and --dither= (anywhere in the list).
 	bool showEditor = false;
+	bool fixedDither = false;
+	DitherSettings dither;
+	Dither_Defaults(&dither, DITHER_FLOYD);
 	int files = 0;
 	for (int i = 1; i < argc; i++) {
-		if (Help_IsShowEditorArg(argv[i])) {
+		DitherMode mode;
+		int d = Help_DitherArg(argv[i], &mode);
+		if (d > 0) {
+			Dither_Defaults(&dither, mode);
+			fixedDither = true;
+		}
+		else if (d < 0) {
+			snprintf(str_buffer, sizeof(str_buffer), "ERROR: %.60s: the dither modes are none, ordered and fs.", argv[i]);
+			MT2D_MessageBox(str_buffer);
+			exit(1);
+		}
+		else if (Help_IsShowEditorArg(argv[i])) {
 			showEditor = true;
 		}
 		else {
@@ -85,13 +100,17 @@ int main(int argc, char *argv[]) {
 		ShowHelp(argv[0]);
 	}
 	else if (files == 0) {
-		Interactive_Run(); // it offers the editor itself
+		Interactive_Run(); // it offers the DITHER picker and the editor itself
 	}
 	else {
 		// Converted together, the palette of the 640x480 one is used for all. Then it closes, unless --show-editor:
-		// a script can call it without a key to press.
+		// a script can call it without a key to press. A TITLE with more than 16 colors is mapped as --dither says;
+		// without it the DITHER picker asks when the editor opens next, else Floyd-Steinberg is used.
+		ConvertOptions options = { 0, 0 };
+		if (fixedDither) options.Dither = &dither;
+		else if (showEditor) options.Pick = DitherPicker_Run;
 		HexenLumpSet lumps;
-		if (!Convert_Files(argv + 1, files, &lumps)) {
+		if (!Convert_Files(argv + 1, files, &lumps, &options)) {
 			exit(1);
 		}
 		if (showEditor) {

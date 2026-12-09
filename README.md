@@ -38,16 +38,46 @@ Dependencies:
 HexStartup                                                    # interactive: asks for the image files, then converts them
 HexStartup startup.png notch.png netnotch.ppm                 # converts them and closes
 HexStartup --show-editor startup.png notch.png netnotch.ppm   # converts them, then opens the editor
+HexStartup --dither=fs photo.png notch.png                    # a TITLE with more than 16 colors: none, ordered or fs
 HexStartup --help                                             # usage and the image formats this build reads (also -h, -?, /?)
 ```
 
-Images can be `.png` or `.ppm` (P6), with at most 16 colors. Other formats are handed to MT2D's sprite loader, so
+Images can be `.png` or `.ppm` (P6). Other formats are handed to MT2D's sprite loader, so
 an SDL build (`-DMT2D_SDL=ON`) also reads whatever SDL_image supports (BMP, GIF, JPG, TGA, ...). The terminal, Sixel
 and MS-DOS builds only read `.png` and `.ppm`. The size picks the lump:
 640x480 -> `STARTUP.DAT`, 16x23 -> `NOTCH.DAT`, 4x16 -> `NETNOTCH.DAT`. When several files are passed, the palette of
 the 640x480 image is used for all of them, whatever their order.
 
 Ready-made images to try it with are in [`sample/`](sample/).
+
+## More than 16 colors
+
+Hexen draws the startup screen with 16 colors. A TITLE image with 16 colors or fewer keeps them exactly. One with more
+gets a 16 color palette chosen from it (median cut, then k-means, on the 6 bit colors Hexen stores, with the NOTCH and
+NETNOTCH colors weighted in since they share the palette), and its pixels are mapped to it in one of three ways:
+
+| Mode | `--dither=` | |
+| --- | --- | --- |
+| FLOYD | `fs` | Floyd-Steinberg error diffusion. Settings: serpentine (every other row right to left), error strength 50-100% (80%) |
+| ORDERED | `ordered` | Bayer matrix. Settings: matrix 2x2, 4x4 or 8x8 (4x4), amount 10-100% (60%) |
+| NONE | `none` | the nearest color |
+
+The NOTCH and NETNOTCH are always mapped to the nearest colors. In interactive mode and with `--show-editor` the
+**DITHER picker** opens before the editor, on the builds that draw images: it shows the TITLE with the chosen palette.
+
+| Key | |
+| --- | --- |
+| TAB | next mode |
+| Up / Down | pick a setting |
+| Left / Right | change it |
+| O | the original image (SDL only) |
+| W A S D | move the view |
+| + / - | zoom in / out |
+| ENTER | use these settings and go on |
+| ESC | cancel: nothing is written |
+
+`--dither=` skips the picker. Without it the command line uses `fs` when the editor does not open, so scripts never wait
+for a key.
 
 ## Editor
 

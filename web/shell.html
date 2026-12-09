@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HexStartup++ in the browser</title>
+<style>
+  :root { color-scheme: dark; --bg: #101010; --panel: #1a1a1a; --line: #333; --text: #ddd; --dim: #8a8a8a; --accent: #c8a040; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 16px; }
+  h1 { font-size: 1.15rem; margin: 0; font-weight: 600; }
+  h1 small { color: var(--dim); font-weight: 400; }
+  p { margin: 0; font-size: .85rem; color: var(--dim); max-width: 960px; }
+  a { color: var(--accent); }
+
+  #pickers { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .pick { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--panel);
+          border: 1px solid var(--line); border-radius: 8px; min-width: 300px; }
+  .pick button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid #555; background: #2a2a2a;
+                 color: var(--text); cursor: pointer; white-space: nowrap; }
+  .pick button:hover:not(:disabled) { background: #363636; }
+  .pick button:disabled { opacity: .5; cursor: default; }
+  .pick .info { display: flex; flex-direction: column; font-size: .8rem; min-width: 0; }
+  .pick .name { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 190px; }
+  .pick .note { color: var(--dim); }
+  .pick .note.err { color: #e07060; }
+  .pick .clear { padding: 2px 8px; }
+  .pick input { display: none; }
+
+  /* The frame of the C program: 4:3, like its 960x720 window. */
+  #stage { width: min(100%, 960px); aspect-ratio: 4 / 3; background: #000; border: 1px solid var(--line); position: relative; }
+  canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; outline: none; }
+  #frozen { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  #frozen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated;
+                filter: grayscale(.6) brightness(.45); }
+  #play { position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 22px 30px;
+          border-radius: 14px; background: rgba(0,0,0,.65); border: 1px solid #555; cursor: pointer; user-select: none;
+          text-align: center; }
+  #play .icon { width: 0; height: 0; border-top: 26px solid transparent; border-bottom: 26px solid transparent;
+                border-left: 44px solid var(--accent); margin-left: 8px; }
+  #play .label { font-size: 1rem; font-weight: 600; }
+  #play .hint { font-size: .8rem; color: var(--dim); max-width: 280px; }
+  #play.locked { cursor: not-allowed; }
+  #play.locked .icon { border-left-color: #555; }
+  #play:not(.locked):hover { background: rgba(20,20,20,.8); border-color: var(--accent); }
+  #play:focus-visible { outline: 2px solid var(--accent); }
+  .hidden { display: none !important; }
+
+  #done { display: flex; gap: 10px; }
+  #done button { font: inherit; padding: 8px 16px; border-radius: 6px; border: 1px solid #555; background: #2a2a2a;
+                 color: var(--text); cursor: pointer; }
+  #done button.main { border-color: var(--accent); }
+
+  table { border-collapse: collapse; font-size: .8rem; color: var(--dim); }
+  td { padding: 1px 10px; }
+  td:first-child { color: var(--text); font-family: ui-monospace, monospace; white-space: nowrap; }
+  #keys { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; }
+</style>
+</head>
+<body>
+<h1>HexStartup++ <small>Hexen STARTUP / NOTCH lumps, in the browser</small></h1>
+<p>Choose a 16 color image for the TITLE (640x480, required) and, if you have one, the NOTCH (16x23). Press play to convert
+  them and open the editor. When you leave the editor (ESC) the lumps are downloaded as a zip. The images stay on your
+  computer: everything runs in this page.</p>
+
+<div id="pickers">
+  <div class="pick" id="pick-title">
+    <button type="button">TITLE image</button>
+    <div class="info"><span class="name">No file chosen</span><span class="note">640x480 PNG or PPM, required</span></div>
+    <input type="file" accept=".png,.ppm,image/png">
+  </div>
+  <div class="pick" id="pick-notch">
+    <button type="button">NOTCH image</button>
+    <div class="info"><span class="name">No file chosen</span><span class="note">16x23 PNG or PPM, optional</span></div>
+    <button type="button" class="clear hidden" aria-label="Remove the NOTCH image">&times;</button>
+    <input type="file" accept=".png,.ppm,image/png">
+  </div>
+</div>
+
+<div id="stage">
+  <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+  <div id="frozen">
+    <img id="preview" alt="" class="hidden">
+    <div id="play" class="locked" role="button" tabindex="0" aria-disabled="true">
+      <div class="icon"></div>
+      <div class="label">Loading...</div>
+      <div class="hint"></div>
+    </div>
+  </div>
+</div>
+
+<div id="done" class="hidden">
+  <button type="button" class="main" id="download-again">Download the zip again</button>
+  <button type="button" id="start-over">Start over</button>
+</div>
+
+<div id="keys">
+  <table>
+    <tr><td>Arrows</td><td>move the cursor (PREVIEW: the view)</td></tr>
+    <tr><td>SPACE</td><td>paint with the current color</td></tr>
+    <tr><td>0-9 A-F</td><td>pick the current color</td></tr>
+    <tr><td>P</td><td>take the color of the pixel</td></tr>
+    <tr><td>X</td><td>change the RGB of the color</td></tr>
+  </table>
+  <table>
+    <tr><td>+ / -</td><td>zoom in / out</td></tr>
+    <tr><td>Z</td><td>arrows move 1 or 10 pixels</td></tr>
+    <tr><td>TAB</td><td>next view</td></tr>
+    <tr><td>S</td><td>save the lumps</td></tr>
+    <tr><td>ESC</td><td>leave the editor, download the zip</td></tr>
+  </table>
+</div>
+<p>Made with the <a href="https://github.com/lucas-zimerman/MT2D">MT2D engine</a>.
+  More about the lumps: <a href="https://forum.zdoom.org/viewtopic.php?f=44&amp;t=56556">ZDoom forum</a>.</p>
+
+<script>
+'use strict';
+
+/* ---------- zip (stored, no compression: the lumps are a few KB) ---------- */
+var CRC_TABLE = (function () {
+  var t = new Uint32Array(256);
+  for (var n = 0; n < 256; n++) {
+    var c = n;
+    for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(data) {
+  var c = 0xFFFFFFFF;
+  for (var i = 0; i < data.length; i++) c = CRC_TABLE[(c ^ data[i]) & 0xFF] ^ (c >>> 8);
+  return (c ^ 0xFFFFFFFF) >>> 0;
+}
+/* files: [{ name, data: Uint8Array }] -> Blob */
+function makeZip(files) {
+  var now = new Date();
+  var time = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
+  var date = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
+  var parts = [], central = [], offset = 0;
+  files.forEach(function (f) {
+    var name = new TextEncoder().encode(f.name), crc = crc32(f.data), size = f.data.length;
+    var local = new DataView(new ArrayBuffer(30));
+    local.setUint32(0, 0x04034b50, true); local.setUint16(4, 20, true); local.setUint16(6, 0, true);
+    local.setUint16(8, 0, true); local.setUint16(10, time, true); local.setUint16(12, date, true);
+    local.setUint32(14, crc, true); local.setUint32(18, size, true); local.setUint32(22, size, true);
+    local.setUint16(26, name.length, true); local.setUint16(28, 0, true);
+    parts.push(local, name, f.data);
+    var dir = new DataView(new ArrayBuffer(46));
+    dir.setUint32(0, 0x02014b50, true); dir.setUint16(4, 20, true); dir.setUint16(6, 20, true);
+    dir.setUint16(8, 0, true); dir.setUint16(10, 0, true); dir.setUint16(12, time, true); dir.setUint16(14, date, true);
+    dir.setUint32(16, crc, true); dir.setUint32(20, size, true); dir.setUint32(24, size, true);
+    dir.setUint16(28, name.length, true); dir.setUint32(42, offset, true);
+    central.push(dir, name);
+    offset += 30 + name.length + size;
+  });
+  var dirSize = central.reduce(function (s, p) { return s + p.byteLength; }, 0);
+  var end = new DataView(new ArrayBuffer(22));
+  end.setUint32(0, 0x06054b50, true); end.setUint16(8, files.length, true); end.setUint16(10, files.length, true);
+  end.setUint32(12, dirSize, true); end.setUint32(16, offset, true);
+  return new Blob(parts.concat(central, [end]), { type: 'application/zip' });
+}
+
+/* ---------- the chosen images ---------- */
+/* Width and height from the PNG header (IHDR) or the PPM one, 0 when it is neither. */
+function imageSize(bytes) {
+  if (bytes.length > 24 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47) {
+    var v = new DataView(bytes.buffer, bytes.byteOffset);
+    return { w: v.getUint32(16), h: v.getUint32(20) };
+  }
+  if (bytes[0] === 0x50 && bytes[1] === 0x36) { /* P6 w h max, with # comments */
+    var head = new TextDecoder('latin1').decode(bytes.subarray(0, 512)).replace(/#[^\n]*\n/g, ' ');
+    var m = /^P6\s+(\d+)\s+(\d+)/.exec(head);
+    if (m) return { w: +m[1], h: +m[2] };
+  }
+  return null;
+}
+
+var picks = {
+  title: { el: document.getElementById('pick-title'), w: 640, h: 480, file: null, label: '640x480 PNG or PPM, required' },
+  notch: { el: document.getElementById('pick-notch'), w: 16, h: 23, file: null, label: '16x23 PNG or PPM, optional' }
+};
+var preview = document.getElementById('preview');
+var play = document.getElementById('play');
+var ready = false, running = false;
+
+function setNote(pick, text, isError) {
+  var note = pick.el.querySelector('.note');
+  note.textContent = text;
+  note.classList.toggle('err', !!isError);
+}
+
+Object.keys(picks).forEach(function (key) {
+  var pick = picks[key];
+  var input = pick.el.querySelector('input');
+  var choose = pick.el.querySelector('button');
+  var clear = pick.el.querySelector('.clear');
+  choose.addEventListener('click', function () { input.click(); });
+  if (clear) clear.addEventListener('click', function () {
+    pick.file = null;
+    pick.el.querySelector('.name').textContent = 'No file chosen';
+    setNote(pick, pick.label);
+    clear.classList.add('hidden');
+    refresh();
+  });
+  input.addEventListener('change', function () {
+    var f = input.files[0];
+    input.value = '';
+    if (!f) return;
+    f.arrayBuffer().then(function (buf) {
+      var bytes = new Uint8Array(buf), size = imageSize(bytes);
+      var ext = /\.ppm$/i.test(f.name) ? 'ppm' : 'png';
+      pick.el.querySelector('.name').textContent = f.name;
+      if (!size) {
+        pick.file = null;
+        setNote(pick, 'Not a PNG or P6 PPM image', true);
+      }
+      else if (size.w !== pick.w || size.h !== pick.h) {
+        pick.file = null;
+        setNote(pick, size.w + 'x' + size.h + ', it must be ' + pick.w + 'x' + pick.h, true);
+      }
+      else {
+        pick.file = { name: key + '.' + ext, data: bytes, url: ext === 'png' ? URL.createObjectURL(f) : null };
+        setNote(pick, size.w + 'x' + size.h + ', ready');
+      }
+      if (clear) clear.classList.toggle('hidden', !pick.file);
+      if (key === 'title') {
+        var url = pick.file && pick.file.url;
+        preview.classList.toggle('hidden', !url);
+        if (url) preview.src = url;
+      }
+      refresh();
+    });
+  });
+});
+
+/* The play button opens once the program is loaded and a TITLE is chosen. */
+function refresh() {
+  var unlocked = ready && !!picks.title.file && !running;
+  play.classList.toggle('locked', !unlocked);
+  play.setAttribute('aria-disabled', String(!unlocked));
+  play.querySelector('.label').textContent = !ready ? 'Loading...' : unlocked ? 'Play' : 'Locked';
+  play.querySelector('.hint').textContent = !ready ? '' : unlocked
+    ? 'Converts the images and opens the editor.' + (picks.notch.file ? '' : ' No NOTCH image: only the TITLE is edited.')
+    : 'Choose a 640x480 TITLE image to unlock the editor.';
+}
+
+/* ---------- running the C program ---------- */
+var LUMPS = ['STARTUP.DAT', 'NOTCH.DAT', 'NETNOTCH.DAT'];
+var lastZip = null;
+
+function start() {
+  if (play.classList.contains('locked')) return;
+  running = true;
+  document.querySelectorAll('.pick button').forEach(function (b) { b.disabled = true; });
+  document.getElementById('frozen').classList.add('hidden');
+  var FS = Module.FS;
+  try { FS.mkdir('/input'); } catch (e) {}
+  var args = ['--show-editor'];
+  ['title', 'notch'].forEach(function (key) {
+    var f = picks[key].file;
+    if (!f) return;
+    FS.writeFile('/input/' + f.name, f.data);
+    args.push('/input/' + f.name);
+  });
+  document.getElementById('canvas').focus();
+  Module.callMain(args);
+}
+play.addEventListener('click', start);
+play.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); start(); } });
+
+function download(blob) {
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'hexstartup-lumps.zip';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
+}
+
+/* main() returned (ESC in the editor) or exit(1) after a failed conversion (its message box said why). */
+function finished(status) {
+  var files = [];
+  LUMPS.forEach(function (name) {
+    try { files.push({ name: name, data: Module.FS.readFile('/' + name) }); } catch (e) {}
+  });
+  var frozen = document.getElementById('frozen');
+  frozen.classList.remove('hidden');
+  preview.classList.add('hidden');
+  play.classList.add('locked');
+  play.querySelector('.icon').classList.add('hidden');
+  if (status === 0 && files.length) {
+    lastZip = makeZip(files);
+    download(lastZip);
+    play.querySelector('.label').textContent = 'Done';
+    play.querySelector('.hint').textContent = 'Downloaded hexstartup-lumps.zip: ' + files.map(function (f) { return f.name; }).join(', ') + '.';
+    document.getElementById('download-again').classList.remove('hidden');
+  }
+  else {
+    play.querySelector('.label').textContent = 'The conversion failed';
+    play.querySelector('.hint').textContent = 'Check that the images have at most 16 colors, then start over.';
+    document.getElementById('download-again').classList.add('hidden');
+  }
+  document.getElementById('done').classList.remove('hidden');
+}
+document.getElementById('download-again').addEventListener('click', function () { if (lastZip) download(lastZip); });
+document.getElementById('start-over').addEventListener('click', function () { location.reload(); });
+
+/* MT2D's SDL backend asks for fullscreen when it opens its window. The program lives in the frame of the page (ESC
+   would leave the fullscreen instead of reaching the editor), so the canvas says it can not go fullscreen. */
+var canvasEl = document.getElementById('canvas');
+['requestFullscreen', 'webkitRequestFullscreen', 'mozRequestFullScreen', 'msRequestFullscreen'].forEach(function (name) {
+  Object.defineProperty(canvasEl, name, { value: undefined });
+});
+
+var Module = {
+  canvas: canvasEl,
+  print: function (t) { console.log(t); },
+  printErr: function (t) { console.error(t); },
+  onRuntimeInitialized: function () { ready = true; refresh(); },
+  onExit: function (status) { finished(status); },
+  onAbort: function () {
+    document.getElementById('frozen').classList.remove('hidden');
+    play.querySelector('.label').textContent = 'The program crashed';
+    play.querySelector('.hint').textContent = 'Reload the page to try again.';
+  }
+};
+refresh();
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

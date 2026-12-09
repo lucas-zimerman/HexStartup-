@@ -63,6 +63,11 @@ int main(int argc, char *argv[]) {
 	MT2D_Set_Settings(MT2D_SDL_SET_WINDOWED, 960, 720);
 	MT2D_Set_Settings(MT2D_SDL_ALT_ENTER_TOGGLE_FULLSCREEN, 1, 0);
 	MT2D_Init();
+#ifdef __EMSCRIPTEN__
+	// MT2D's SDL backend opens the browser canvas fullscreen, at the size of the monitor: back into the page, 960x720
+	// (4:3, like the frame web/shell.html gives it).
+	MT2D_Set_Settings(MT2D_SDL_SET_WINDOWED, 960, 720);
+#endif
 	screen_reset();
 	/*  ==========*/
 	// The images on the command line, without --show-editor (anywhere in the list).

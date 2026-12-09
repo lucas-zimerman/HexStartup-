@@ -70,6 +70,24 @@ pixel. PREVIEW shows the STARTUP screen with the notches filling in, like Hexen 
 
 The SDL build draws its text with `msdos_fnt.png`, copied next to the executable by the build.
 
+## Web
+
+The browser version runs the same C++ code, built with Emscripten, and is published on GitHub Pages by
+[`.github/workflows/pages.yml`](.github/workflows/pages.yml) on every push to `master` (Settings > Pages > Source:
+"GitHub Actions"). Pick the TITLE image (640x480, required) and the NOTCH image (16x23, optional), press play on the
+frame and the editor opens. Leaving it (ESC) downloads `hexstartup-lumps.zip` with the `.DAT` files. Nothing is
+uploaded: the images stay in the page.
+
+```sh
+emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release
+cmake --build build-web
+python3 -m http.server 8000 --directory build-web/web   # then open http://localhost:8000
+```
+
+The page is [`web/shell.html`](web/shell.html). It writes the chosen images into the browser's file system and runs
+`main()` with `--show-editor`, like the command line. The editor waits for keys in blocking loops, so the build uses
+ASYNCIFY and [`src/Web.cpp`](src/Web.cpp) lets the browser take its turn while a loop waits.
+
 ## Updating MT2D
 
 ```sh

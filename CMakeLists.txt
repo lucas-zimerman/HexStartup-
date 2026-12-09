@@ -27,11 +27,18 @@ add_subdirectory("${MT2D_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/MT2D" EXCLUDE_FROM_A
 # --------------------------------------------------------------------------------------------
 option(HEXSTARTUP_BUNDLED_PNG "Build libpng and zlib from the git submodules instead of using the system ones" OFF)
 
-if(NOT HEXSTARTUP_BUNDLED_PNG)
+if(NOT HEXSTARTUP_BUNDLED_PNG AND NOT EMSCRIPTEN)
     find_package(PNG QUIET)
 endif()
 
-if(PNG_FOUND)
+if(EMSCRIPTEN)
+    # The browser build takes libpng and zlib from the Emscripten ports: SDL2_image links them already, a second
+    # copy from the submodules would clash with it.
+    add_library(hexstartup_png INTERFACE)
+    target_compile_options(hexstartup_png INTERFACE -sUSE_LIBPNG=1)
+    target_link_options(hexstartup_png INTERFACE -sUSE_LIBPNG=1)
+    set(HEXSTARTUP_PNG_LIBS hexstartup_png)
+elseif(PNG_FOUND)
     set(HEXSTARTUP_PNG_LIBS PNG::PNG)
 else()
     set(ZLIB_DIR_SRC "${CMAKE_CURRENT_SOURCE_DIR}/external/zlib")
@@ -85,6 +92,7 @@ add_executable(HexStartup
     src/PPM.cpp
     src/_PNG.cpp
     src/SpriteImage.cpp
+    src/Web.cpp
 )
 target_link_libraries(HexStartup PRIVATE mt2d::mt2d ${HEXSTARTUP_PNG_LIBS})
 set_target_properties(HexStartup PROPERTIES
@@ -93,7 +101,7 @@ set_target_properties(HexStartup PROPERTIES
 )
 # The SDL backend draws text with a font image it loads from the current directory (msdos_fnt.png or
 # assets/msdos_fnt.png): put it next to the executable, run HexStartup from there or copy it.
-if(MT2D_SDL)
+if(MT2D_SDL AND NOT EMSCRIPTEN)
     add_custom_command(TARGET HexStartup POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${MT2D_DIR}/examples/assets/msdos_fnt.png" "$<TARGET_FILE_DIR:HexStartup>/msdos_fnt.png")
@@ -103,6 +111,36 @@ if(MSVC)
 else()
     # The MT2D API takes char* and the code passes string literals to it.
     target_compile_options(HexStartup PRIVATE -Wno-write-strings)
+endif()
+
+# --------------------------------------------------------------------------------------------
+# Browser build (emcmake cmake -S . -B build-web): build-web/web/index.html + .js + .wasm + .data, the page is
+# web/shell.html. The page writes the chosen images into the browser's file system, runs main() with them and
+# --show-editor, then zips the .DAT files main() leaves behind. See "Web" in README.md.
+# --------------------------------------------------------------------------------------------
+if(EMSCRIPTEN)
+    set(HEXSTARTUP_WEB_SHELL "${CMAKE_CURRENT_SOURCE_DIR}/web/shell.html")
+    set_target_properties(HexStartup PROPERTIES
+        OUTPUT_NAME index
+        SUFFIX ".html"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/web"
+        LINK_DEPENDS "${HEXSTARTUP_WEB_SHELL}")
+    target_link_options(HexStartup PRIVATE
+        --shell-file "${HEXSTARTUP_WEB_SHELL}"
+        "SHELL:--preload-file ${MT2D_DIR}/examples/assets/msdos_fnt.png@assets/msdos_fnt.png"
+        # the code blocks while it waits for keys (src/Web.cpp gives the browser its turns)
+        -sASYNCIFY=1
+        -sASYNCIFY_STACK_SIZE=65536
+        -sSTACK_SIZE=1048576
+        -sALLOW_MEMORY_GROWTH=1
+        -sFORCE_FILESYSTEM=1
+        # the page starts main() itself, with the chosen files, and gets the lumps once it returns
+        -sINVOKE_RUN=0
+        -sEXIT_RUNTIME=1
+        "-sEXPORTED_RUNTIME_METHODS=['callMain','FS']"
+        -Wl,--wrap=MT2D_SDL_Event_Handler)
+    # The tests run natively.
+    set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
 endif()
 
 # --------------------------------------------------------------------------------------------

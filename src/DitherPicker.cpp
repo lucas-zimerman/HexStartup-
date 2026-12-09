@@ -23,6 +23,7 @@ struct PickerState {
 	Pixel Computed[QuantizeColors]; // the palette as it came, R puts it back
 	Pixel Mapped[QuantizeColors];   // the palette Indexes and Lookup were made with
 	int Color;              // the palette entry X edits
+	bool Recoloring;        // in the color dialog: the pixels keep their entries, only the colors change
 	int Step;               // of the color dialog, 1 or 10
 	DitherSettings Settings;
 	int Setting;            // the setting Left/Right change
@@ -97,7 +98,10 @@ static void Remap(PickerState *st);
 // out of its way: the image is trimmed to the rows above imageEnd (0: no image).
 static void DrawContent(PickerState *st, int imageEnd) {
 	char buf[40];
-	if (memcmp(st->Mapped, st->Palette, sizeof(st->Mapped)) != 0) {
+	// A new palette is mapped again, but not while its colors are being changed: then the image just shows each entry with
+	// its new color, which is instant (on the palette screens of MS-DOS VGA and Sixel it is only the screen palette), and
+	// the mapping is done once the dialog is closed.
+	if (!st->Recoloring && memcmp(st->Mapped, st->Palette, sizeof(st->Mapped)) != 0) {
 		Remap(st);
 	}
 	DrawHeader(st, 0);
@@ -282,7 +286,9 @@ bool DitherPicker_Run(const Pixel *title, int width, int height, Pixel *palette,
 		case 'l': case 'L': EditorView_Pan(&st.View, step, 0); break;
 		case 'x': case 'X': {
 			ColorDialogHooks hooks = { &st, ColorChanged, ColorDrawBehind, ColorSwatch };
+			st.Recoloring = true;
 			Draw_ColorDialog(st.Palette, st.Color, &st.Step, &hooks, ColorDialogRow);
+			st.Recoloring = false; // kept: the next frame maps the image again
 			break;
 		}
 		case 'r': case 'R':

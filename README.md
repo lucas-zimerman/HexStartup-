@@ -72,7 +72,7 @@ and the palette can be changed there before the image is mapped.
 | Up / Down | pick a setting |
 | Left / Right | change it |
 | 0-9, A-F | pick a palette color |
-| X | change its RGB (0-63); the image is mapped again as you change it |
+| X | change its RGB (0-63): its pixels show the new color at once, the image is mapped again when you press ENTER |
 | R | put back the palette that was computed |
 | O | the original image (SDL only) |
 | I J K L | move the view |

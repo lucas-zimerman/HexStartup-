@@ -10,9 +10,9 @@ struct HexenLumpSet {
 };
 
 // Asks how to map a TITLE with more than 16 colors to the palette chosen for it (the DITHER picker, DitherPicker.h):
-// title is width * height pixels, palette QuantizeColors colors. settings comes in with the defaults and goes out with
-// the choice. Returns false when the user cancels.
-typedef bool (*Convert_DitherPicker)(const Pixel *title, int width, int height, const Pixel *palette,
+// title is width * height pixels, palette QuantizeColors colors, which the picker may change (the lumps get the changed
+// ones). settings comes in with the defaults and goes out with the choice. Returns false when the user cancels.
+typedef bool (*Convert_DitherPicker)(const Pixel *title, int width, int height, Pixel *palette,
 	DitherSettings *settings);
 
 struct ConvertOptions {

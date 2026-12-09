@@ -215,80 +215,33 @@ static void ShowHelp(EditorState *st) {
 		"S        save the lumps",
 		"ESC      leave the editor",
 	};
-	const int n = sizeof(lines) / sizeof(lines[0]);
-	const int x = 10, y = 5, w = 56;
 	ClearScreen(st);
 	DrawLayout(st);
-	MT2D_Create_Window_Layout(x, y, w, n + 5, true, true, false, ' ', DISPLAY_WINDOW1);
-	Text("HELP", y + 1, x + 2);
-	for (int i = 0; i < n; i++) {
-		Text(lines[i], y + 3 + i, x + 2);
-	}
-	Text("Press any key.", y + n + 4, x + 2);
-	MT2D_Draw_Window(DISPLAY_WINDOW1);
-	ReadKey();
+	Draw_HelpBox(lines, sizeof(lines) / sizeof(lines[0]));
 }
 
-// Hexen keeps 6 bits per component (0..63, what STARTUP.DAT stores), the palette in memory 8.
-static unsigned char From6Bit(int v) { return (unsigned char)((v << 2) | (v >> 4)); }
+static void ColorChanged(void *ctx, int c) {
+	EditorState *st = (EditorState*)ctx;
+	ClearScreen(st); // the old swatch may be queued until this
+	if (st->Swatches[c]) Sprite_Delete(st->Swatches[c]);
+	st->Swatches[c] = Draw_MakeSwatch(c, st->Images[0]->Palette);
+	Preview_SetScreenPalette(st->Images[0]->Palette);
+}
+
+static void ColorDrawBehind(void *ctx) {
+	EditorState *st = (EditorState*)ctx;
+	DrawLayout(st);
+	RenderPanelSwatches(st);
+}
+
+static Sprite *ColorSwatch(void *ctx, int c) { return ((EditorState*)ctx)->Swatches[c]; }
 
 // X: changes the RGB of the current color. Every lump shares the STARTUP palette, the image and the panel show the change
-// at once. ENTER keeps it, ESC puts the old color back.
+// at once.
 static void ColorMenu(EditorState *st) {
-	Pixel *pal = st->Images[0]->Palette;
-	const int c = st->Color;
-	const Pixel old = pal[c];
-	int value[3] = { old.red >> 2, old.green >> 2, old.blue >> 2 };
-	static const char *names[3] = { "Red", "Green", "Blue" };
-	const int x = 6, y = 6, w = 44, h = 12;
-	int sel = 0;
-	char buf[48];
-	for (;;) {
-		pal[c].red = From6Bit(value[0]);
-		pal[c].green = From6Bit(value[1]);
-		pal[c].blue = From6Bit(value[2]);
-		ClearScreen(st); // the old swatch may be queued until this
-		if (st->Swatches[c]) Sprite_Delete(st->Swatches[c]);
-		st->Swatches[c] = Draw_MakeSwatch(c, pal);
-		Preview_SetScreenPalette(pal);
-		DrawLayout(st);
-		MT2D_Create_Window_Layout(x, y, w, h, true, true, false, ' ', DISPLAY_WINDOW1);
-		snprintf(buf, sizeof(buf), "COLOR %X", c);
-		Text(buf, y + 1, x + 2);
-		for (int i = 0; i < 3; i++) {
-			snprintf(buf, sizeof(buf), "%c %-6s %2d / 63", i == sel ? '>' : ' ', names[i], value[i]);
-			Text(buf, y + 3 + i, x + 2);
-		}
-		Text("Color", y + 7, x + 4);
-		Text("[  ]", y + 7, x + 11);
-		snprintf(buf, sizeof(buf), "Step %d (Z)", st->Step);
-		Text(buf, y + 7, x + 20);
-		Text("Up/Down: component  Left/Right: change", y + 9, x + 2);
-		Text("ENTER: keep  ESC: cancel", y + 10, x + 2);
-		RenderPanelSwatches(st);
-		RenderSwatch(st, c, y + 7, x + 11);
-		MT2D_Draw_Window(DISPLAY_WINDOW1);
-
-		int key = ReadKey();
-		switch (key) {
-		case 256 + arrow_up_pressed:    sel = (sel + 2) % 3; break;
-		case 256 + arrow_down_pressed:  sel = (sel + 1) % 3; break;
-		case 256 + arrow_left_pressed:  value[sel] = value[sel] - st->Step < 0 ? 0 : value[sel] - st->Step; break;
-		case 256 + arrow_right_pressed: value[sel] = value[sel] + st->Step > 63 ? 63 : value[sel] + st->Step; break;
-		case 'z': case 'Z':
-			st->Step = st->Step == 1 ? 10 : 1;
-			break;
-		case enter_pressed:
-			if (memcmp(&pal[c], &old, sizeof(old)) != 0) st->Modified[0] = true; // the palette is saved in STARTUP.DAT
-			return;
-		case escape_pressed:
-			pal[c] = old;
-			ClearScreen(st);
-			if (st->Swatches[c]) Sprite_Delete(st->Swatches[c]);
-			st->Swatches[c] = Draw_MakeSwatch(c, pal);
-			Preview_SetScreenPalette(pal);
-			return;
-		}
+	ColorDialogHooks hooks = { st, ColorChanged, ColorDrawBehind, ColorSwatch };
+	if (Draw_ColorDialog(st->Images[0]->Palette, st->Color, &st->Step, &hooks, 6)) {
+		st->Modified[0] = true; // the palette is saved in STARTUP.DAT
 	}
 }
 

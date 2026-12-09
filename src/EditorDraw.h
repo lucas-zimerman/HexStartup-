@@ -50,5 +50,24 @@ void Draw_RenderSwatch(Sprite *swatch, int row, int col);
 Sprite *Draw_MakeViewSprite(const EditorView *v, const unsigned char *indexes, const Pixel *colors, const Pixel *rgb,
 	int *sx, int *sy);
 
+// The RGB dialog of palette color c (X in the editor and the DITHER picker): Up/Down pick a component, Left/Right change
+// it by *step (Z: 1 or 10), 0..63 as Hexen stores it. pal[c] changes as the values do; ENTER keeps it, ESC puts the old
+// color back. Returns true when pal[c] was kept with another color.
+struct ColorDialogHooks {
+	void *Ctx;
+	// pal[c] changed (also back to the old color): clear the screen, remake what shows the color.
+	void (*Changed)(void *ctx, int c);
+	// draws the screen behind the dialog, without clearing it or drawing the window
+	void (*DrawBehind)(void *ctx);
+	// the swatch of color c
+	Sprite *(*Swatch)(void *ctx, int c);
+};
+// The dialog takes the rows row .. row + ColorDialogRows - 1, from column 6.
+static const int ColorDialogRows = 8;
+bool Draw_ColorDialog(Pixel *pal, int c, int *step, const ColorDialogHooks *hooks, int row);
+
+// A box with the lines of text and "Press any key.", over whatever is drawn already; waits for a key.
+void Draw_HelpBox(const char *const *lines, int count);
+
 // A key, an arrow key as 256 + its code (it comes as two values, see MT2D_Keyboard.h).
 int Draw_ReadKey();

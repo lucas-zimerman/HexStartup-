@@ -9,13 +9,15 @@
 //   | [FLOYD]  ORDERED   NONE                    TAB mode  ENTER use  ESC ... |
 //   +-------------------------------------------------------+-- panel -------+
 //   | the TITLE mapped with these settings                  | the settings   |
-//   | (W A S D: move the view, + / -: zoom)                 | zoom           |
+//   | (I J K L: move the view, + / -: zoom)                 | zoom           |
 //   |                                                       | O original     |
 //   |                                                       | the 16 colors  |
+//   |                                                       | H Help, X edit |
 //   +-------------------------------------------------------+----------------+
 //
-// title is width * height pixels, palette the QuantizeColors colors chosen for it. settings comes in with the starting
-// choice and goes out with the one taken. Returns false when the user leaves with ESC. When the backend can not draw
-// images (Preview_Available) nothing is shown and settings is kept as it is.
+// title is width * height pixels, palette the QuantizeColors colors chosen for it: 0-9 A-F pick one, X changes its RGB
+// (the image is mapped again at once), R puts the computed palette back. The palette is changed in place, and put back
+// when the user leaves with ESC (then it returns false). settings comes in with the starting choice and goes out with
+// the one taken. When the backend can not draw images (Preview_Available) nothing is shown and nothing changes.
 // Its type is Convert_DitherPicker (Convert.h).
-bool DitherPicker_Run(const Pixel *title, int width, int height, const Pixel *palette, DitherSettings *settings);
+bool DitherPicker_Run(const Pixel *title, int width, int height, Pixel *palette, DitherSettings *settings);

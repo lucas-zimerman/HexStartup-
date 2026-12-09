@@ -63,17 +63,22 @@ NETNOTCH colors weighted in since they share the palette), and its pixels are ma
 | NONE | `none` | the nearest color |
 
 The NOTCH and NETNOTCH are always mapped to the nearest colors. In interactive mode and with `--show-editor` the
-**DITHER picker** opens before the editor, on the builds that draw images: it shows the TITLE with the chosen palette.
+**DITHER picker** opens before the editor, on the builds that draw images: it shows the TITLE with the chosen palette,
+and the palette can be changed there before the image is mapped.
 
 | Key | |
 | --- | --- |
 | TAB | next mode |
 | Up / Down | pick a setting |
 | Left / Right | change it |
+| 0-9, A-F | pick a palette color |
+| X | change its RGB (0-63); the image is mapped again as you change it |
+| R | put back the palette that was computed |
 | O | the original image (SDL only) |
-| W A S D | move the view |
+| I J K L | move the view |
 | + / - | zoom in / out |
-| ENTER | use these settings and go on |
+| H | help |
+| ENTER | use these settings and palette and go on |
 | ESC | cancel: nothing is written |
 
 `--dither=` skips the picker. Without it the command line uses `fs` when the editor does not open, so scripts never wait

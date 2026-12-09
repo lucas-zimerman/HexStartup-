@@ -38,7 +38,7 @@ static void RemoveLumps() {
 static int g_pickCalls = 0;
 static bool g_pickAnswer = true;
 static DitherMode g_pickMode = DITHER_FLOYD;
-static bool TestPicker(const Pixel *title, int width, int height, const Pixel *palette, DitherSettings *settings) {
+static bool TestPicker(const Pixel *title, int width, int height, Pixel *palette, DitherSettings *settings) {
 	++g_pickCalls;
 	CHECK(title && palette && width == 640 && height == 480, "the picker got no TITLE or palette");
 	CHECK(settings->Mode == DITHER_FLOYD, "the picker does not start on FLOYD");

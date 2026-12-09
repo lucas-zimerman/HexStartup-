@@ -1,4 +1,5 @@
 #include <stdio.h>
+#include <string.h>
 
 #include <MT2D/MT2D.h>
 #include <MT2D/MT2D_Display.h>
@@ -104,4 +105,64 @@ int Draw_ReadKey() {
 		return 256 + MT2D_Keyboard_keytouched();
 	}
 	return key;
+}
+
+static unsigned char From6Bit(int v) { return (unsigned char)((v << 2) | (v >> 4)); }
+
+bool Draw_ColorDialog(Pixel *pal, int c, int *step, const ColorDialogHooks *hooks, int row) {
+	const Pixel old = pal[c];
+	int value[3] = { old.red >> 2, old.green >> 2, old.blue >> 2 };
+	static const char *names[3] = { "Red", "Green", "Blue" };
+	const int x = 6, y = row, w = 44, h = ColorDialogRows - 1;
+	int sel = 0;
+	char buf[48];
+	for (;;) {
+		pal[c].red = From6Bit(value[0]);
+		pal[c].green = From6Bit(value[1]);
+		pal[c].blue = From6Bit(value[2]);
+		hooks->Changed(hooks->Ctx, c);
+		hooks->DrawBehind(hooks->Ctx);
+		MT2D_Create_Window_Layout(x, y, w, h, true, true, false, ' ', DISPLAY_WINDOW1);
+		snprintf(buf, sizeof(buf), "COLOR %X", c);
+		Draw_Text(buf, y + 1, x + 2);
+		snprintf(buf, sizeof(buf), "Step %d (Z)", *step);
+		Draw_Text(buf, y + 1, x + 20);
+		for (int i = 0; i < 3; i++) {
+			snprintf(buf, sizeof(buf), "%c %-6s %2d / 63", i == sel ? '>' : ' ', names[i], value[i]);
+			Draw_Text(buf, y + 3 + i, x + 2); // y + 2 is the line under the title
+		}
+		Draw_Text("[  ]", y + 4, x + 24);
+		Draw_Text("Up/Dn Left/Right  ENTER keep  ESC cancel", y + 6, x + 2);
+		Draw_RenderSwatch(hooks->Swatch(hooks->Ctx, c), y + 4, x + 24);
+		MT2D_Draw_Window(DISPLAY_WINDOW1);
+
+		int key = Draw_ReadKey();
+		switch (key) {
+		case 256 + arrow_up_pressed:    sel = (sel + 2) % 3; break;
+		case 256 + arrow_down_pressed:  sel = (sel + 1) % 3; break;
+		case 256 + arrow_left_pressed:  value[sel] = value[sel] - *step < 0 ? 0 : value[sel] - *step; break;
+		case 256 + arrow_right_pressed: value[sel] = value[sel] + *step > 63 ? 63 : value[sel] + *step; break;
+		case 'z': case 'Z':
+			*step = *step == 1 ? 10 : 1;
+			break;
+		case enter_pressed:
+			return memcmp(&pal[c], &old, sizeof(old)) != 0;
+		case escape_pressed:
+			pal[c] = old;
+			hooks->Changed(hooks->Ctx, c);
+			return false;
+		}
+	}
+}
+
+void Draw_HelpBox(const char *const *lines, int n) {
+	const int x = 10, y = 5, w = 56;
+	MT2D_Create_Window_Layout(x, y, w, n + 5, true, true, false, ' ', DISPLAY_WINDOW1);
+	Draw_Text("HELP", y + 1, x + 2);
+	for (int i = 0; i < n; i++) {
+		Draw_Text(lines[i], y + 3 + i, x + 2);
+	}
+	Draw_Text("Press any key.", y + n + 4, x + 2);
+	MT2D_Draw_Window(DISPLAY_WINDOW1);
+	Draw_ReadKey();
 }

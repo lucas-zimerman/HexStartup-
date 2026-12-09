@@ -19,7 +19,11 @@ static const int PaletteFirstRow = HeaderRows + 7; // the "[  ]" of the first ro
 
 struct PickerState {
 	const Pixel *Title;
-	const Pixel *Palette;
+	Pixel *Palette;         // edited in place with X
+	Pixel Computed[QuantizeColors]; // the palette as it came, R puts it back
+	Pixel Mapped[QuantizeColors];   // the palette Indexes and Lookup were made with
+	int Color;              // the palette entry X edits
+	int Step;               // of the color dialog, 1 or 10
 	DitherSettings Settings;
 	int Setting;            // the setting Left/Right change
 	bool Original;          // O: the TITLE as it is, not mapped
@@ -86,9 +90,16 @@ static void DrawHeader(PickerState *st, const char *status) {
 	Draw_Text(status ? status : "TAB mode  ENTER use  ESC cancel", 1, MAX_HOR - 33);
 }
 
-static void DrawFrame(PickerState *st) {
+// Maps the TITLE again with the current settings and palette.
+static void Remap(PickerState *st);
+
+// Everything but the clear and the final draw. Sprites cover the text, so a box drawn over the screen needs the image
+// out of its way: the image is trimmed to the rows above imageEnd (0: no image).
+static void DrawContent(PickerState *st, int imageEnd) {
 	char buf[40];
-	ClearScreen(st);
+	if (memcmp(st->Mapped, st->Palette, sizeof(st->Mapped)) != 0) {
+		Remap(st);
+	}
 	DrawHeader(st, 0);
 	int n = SettingCount(st->Settings.Mode);
 	if (n == 0) {
@@ -104,20 +115,34 @@ static void DrawFrame(PickerState *st) {
 	if (st->CanShowOriginal) {
 		Draw_Text(st->Original ? "O [ORIGINAL]" : "O original", OriginalRow, PanelText);
 	}
-	Draw_PaletteText(PaletteFirstRow, -1);
-	Draw_Text("WASD move", ScreenRows - 3, PanelText);
-	Draw_Text("+/- zoom", ScreenRows - 2, PanelText);
+	Draw_PaletteText(PaletteFirstRow, st->Color);
+	Draw_Text("H Help", ScreenRows - 3, PanelText);
+	Draw_Text("X edit color", ScreenRows - 2, PanelText);
 
+	EditorView view = st->View;
+	if (imageEnd > 0) {
+		// the same middle row as the full view
+		int vw, before, after;
+		EditorView_Visible(&view, &vw, &before);
+		view.AreaH = RowY(imageEnd) - view.AreaY;
+		EditorView_Visible(&view, &vw, &after);
+		EditorView_Pan(&view, 0, (before - after) / 2);
+	}
 	int x, y;
-	st->ViewSprite = Draw_MakeViewSprite(&st->View, st->Indexes, st->Palette, st->Original ? st->Title : 0, &x, &y);
+	if (imageEnd != 0) st->ViewSprite = Draw_MakeViewSprite(&view, st->Indexes, st->Palette, st->Original ? st->Title : 0, &x, &y);
 	if (st->ViewSprite) {
 		Sprite_Render_on_Window(st->ViewSprite, DISPLAY_WINDOW1, x, y);
 	}
-	for (int i = 0; i < 16; i++) {
+	for (int i = 0; i < 16 && imageEnd != 0; i++) { // no sprites under a box
 		int row, c;
 		Draw_SlotCell(PaletteFirstRow, i, &row, &c);
 		Draw_RenderSwatch(st->Swatches[i], row, c);
 	}
+}
+
+static void DrawFrame(PickerState *st) {
+	ClearScreen(st);
+	DrawContent(st, -1);
 	MT2D_Draw_Window(DISPLAY_WINDOW1);
 }
 
@@ -132,16 +157,66 @@ static void ZoomCentered(EditorView *v, int dir) {
 	EditorView_Pan(v, cx - vw / 2 - v->ViewX, cy - vh / 2 - v->ViewY);
 }
 
-// Maps the TITLE again with the current settings; the palette stays.
 static void Remap(PickerState *st) {
 	// a slow machine (MS-DOS) takes a moment: say so
 	ClearScreen(st);
 	DrawHeader(st, "WORKING...");
 	MT2D_Draw_Window(DISPLAY_WINDOW1);
+	MT2D_Clear_Main_Window();
+	if (memcmp(st->Mapped, st->Palette, sizeof(st->Mapped)) != 0) {
+		QuantizeLookup *l = QuantizeLookup_Create(st->Palette);
+		if (l) {
+			QuantizeLookup_Free(st->Lookup);
+			st->Lookup = l;
+		}
+		memcpy(st->Mapped, st->Palette, sizeof(st->Mapped));
+	}
 	Quantize_Map(st->Title, st->View.ImageW, st->View.ImageH, st->Palette, st->Lookup, &st->Settings, st->Indexes);
 }
 
-bool DitherPicker_Run(const Pixel *title, int width, int height, const Pixel *palette, DitherSettings *settings) {
+static void ColorChanged(void *ctx, int c) {
+	PickerState *st = (PickerState*)ctx;
+	ClearScreen(st); // the old swatch may be queued until this
+	if (st->Swatches[c]) Sprite_Delete(st->Swatches[c]);
+	st->Swatches[c] = Draw_MakeSwatch(c, st->Palette);
+	Preview_SetScreenPalette(st->Palette);
+}
+
+static const int ColorDialogRow = ScreenRows - ColorDialogRows; // at the bottom, the image above it
+
+static void ColorDrawBehind(void *ctx) { DrawContent((PickerState*)ctx, ColorDialogRow); }
+static Sprite *ColorSwatch(void *ctx, int c) { return ((PickerState*)ctx)->Swatches[c]; }
+
+static void ResetPalette(PickerState *st) {
+	memcpy(st->Palette, st->Computed, sizeof(st->Computed));
+	ClearScreen(st);
+	for (int i = 0; i < 16; i++) {
+		if (st->Swatches[i]) Sprite_Delete(st->Swatches[i]);
+		st->Swatches[i] = Draw_MakeSwatch(i, st->Palette);
+	}
+	Preview_SetScreenPalette(st->Palette);
+}
+
+static void ShowHelp(PickerState *st) {
+	static const char *lines[] = {
+		"TAB         next mode (FLOYD, ORDERED, NONE)",
+		"Up / Down   pick a setting",
+		"Left/Right  change it",
+		"0-9 A-F     pick a palette color",
+		"X           change the RGB of that color",
+		"R           put back the palette that was computed",
+		"O           the original image (SDL only)",
+		"I J K L     move the view",
+		"+ / -       zoom in / out",
+		"ENTER       use these settings and palette",
+		"ESC         cancel: nothing is written",
+	};
+	ClearScreen(st);
+	DrawContent(st, 0);
+	Draw_HelpBox(lines, sizeof(lines) / sizeof(lines[0]));
+}
+
+bool DitherPicker_Run(const Pixel *title, int width, int height, Pixel *palette, DitherSettings *settings) {
 	if (!Preview_Available()) {
 		return true;
 	}
@@ -150,6 +225,9 @@ bool DitherPicker_Run(const Pixel *title, int width, int height, const Pixel *pa
 	st.Title = title;
 	st.Palette = palette;
 	st.Settings = *settings;
+	st.Step = 1;
+	memcpy(st.Computed, palette, sizeof(st.Computed));
+	memcpy(st.Mapped, palette, sizeof(st.Mapped));
 	st.CanShowOriginal = Preview_IsRgba();
 	st.Indexes = (unsigned char*)malloc(width * height);
 	st.Lookup = QuantizeLookup_Create(palette);
@@ -198,10 +276,21 @@ bool DitherPicker_Run(const Pixel *title, int width, int height, const Pixel *pa
 		case 256 + arrow_right_pressed:
 			remap = ChangeSetting(&st.Settings, st.Setting, 1);
 			break;
-		case 'w': case 'W': EditorView_Pan(&st.View, 0, -step); break;
-		case 's': case 'S': EditorView_Pan(&st.View, 0, step); break;
-		case 'a': case 'A': EditorView_Pan(&st.View, -step, 0); break;
-		case 'd': case 'D': EditorView_Pan(&st.View, step, 0); break;
+		case 'i': case 'I': EditorView_Pan(&st.View, 0, -step); break;
+		case 'k': case 'K': EditorView_Pan(&st.View, 0, step); break;
+		case 'j': case 'J': EditorView_Pan(&st.View, -step, 0); break;
+		case 'l': case 'L': EditorView_Pan(&st.View, step, 0); break;
+		case 'x': case 'X': {
+			ColorDialogHooks hooks = { &st, ColorChanged, ColorDrawBehind, ColorSwatch };
+			Draw_ColorDialog(st.Palette, st.Color, &st.Step, &hooks, ColorDialogRow);
+			break;
+		}
+		case 'r': case 'R':
+			ResetPalette(&st);
+			break;
+		case 'h': case 'H': case '?':
+			ShowHelp(&st);
+			break;
 		case '+': case '=':
 			ZoomCentered(&st.View, 1);
 			break;
@@ -218,10 +307,16 @@ bool DitherPicker_Run(const Pixel *title, int width, int height, const Pixel *pa
 			ok = false;
 			done = true;
 			break;
+		default:
+			if (key >= '0' && key <= '9') st.Color = key - '0';
+			else if (key >= 'a' && key <= 'f') st.Color = key - 'a' + 10;
+			else if (key >= 'A' && key <= 'F') st.Color = key - 'A' + 10;
+			break;
 		}
 	}
 
 	if (ok) *settings = st.Settings;
+	else memcpy(palette, st.Computed, sizeof(st.Computed)); // cancelled: as it came
 	ClearScreen(&st);
 	for (int i = 0; i < 16; i++) {
 		if (st.Swatches[i]) Sprite_Delete(st.Swatches[i]);

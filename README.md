@@ -1,4 +1,10 @@
 # HexStartup-
+
+
+
+<img width="1026" height="651" alt="image" src="https://github.com/user-attachments/assets/c1efb867-1553-4a66-8f35-ce06f3b9aeac" />
+
+
 A tool for making with custom 16 colors palette the startup,notch and netnotch lumps.
 MORE INFO HERE: https://forum.zdoom.org/viewtopic.php?f=44&t=56556
 

@@ -17,6 +17,11 @@ int main() {
 	}
 	CHECK(!Help_IsHelpArg(0), "NULL is taken as help");
 
+	CHECK(Help_IsShowEditorArg("--show-editor") && Help_IsShowEditorArg("/show-editor"), "--show-editor is not taken");
+	CHECK(!Help_IsShowEditorArg("--show") && !Help_IsShowEditorArg("startup.png") && !Help_IsShowEditorArg(0),
+	      "another argument is taken as --show-editor");
+	CHECK(!Help_IsHelpArg("--show-editor"), "--show-editor is taken as help");
+
 	char buf[2048];
 	{
 		std::string text = Help_Text(buf, sizeof(buf), "HexStartup");

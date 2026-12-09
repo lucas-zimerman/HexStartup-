@@ -76,7 +76,10 @@ add_executable(HexStartup
     src/Source.cpp
     src/Help.cpp
     src/Interactive.cpp
+    src/Convert.cpp
     src/Preview.cpp
+    src/Editor.cpp
+    src/EditorModel.cpp
     src/Image.cpp
     src/Hexen.cpp
     src/PPM.cpp
@@ -88,6 +91,13 @@ set_target_properties(HexStartup PROPERTIES
     CXX_STANDARD 11
     CXX_STANDARD_REQUIRED ON
 )
+# The SDL backend draws text with a font image it loads from the current directory (msdos_fnt.png or
+# assets/msdos_fnt.png): put it next to the executable, run HexStartup from there or copy it.
+if(MT2D_SDL)
+    add_custom_command(TARGET HexStartup POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${MT2D_DIR}/examples/assets/msdos_fnt.png" "$<TARGET_FILE_DIR:HexStartup>/msdos_fnt.png")
+endif()
 if(MSVC)
     target_compile_definitions(HexStartup PRIVATE _CRT_SECURE_NO_WARNINGS)
 else()

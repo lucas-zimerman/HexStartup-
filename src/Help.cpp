@@ -18,6 +18,10 @@ bool Help_IsHelpArg(const char *arg) {
 	return false;
 }
 
+bool Help_IsShowEditorArg(const char *arg) {
+	return arg && (strcmp(arg, "--show-editor") == 0 || strcmp(arg, "/show-editor") == 0);
+}
+
 // argv[0] without its folder, so the usage lines stay short ("C:\HEX\HEXSTART.EXE" -> "HEXSTART.EXE").
 static const char *Help_ProgramName(const char *program) {
 	if (!program || !*program) {
@@ -63,8 +67,9 @@ char *Help_Text(char *text, size_t size, const char *program) {
 	Help_Line(&w, "HexStartup++ v2.0 - makes the Hexen STARTUP, NOTCH and NETNOTCH lumps");
 	Help_Line(&w, "");
 	Help_Line(&w, "Usage:");
-	Help_Line(&w, "  %s %-16s %s", program, "", "interactive: asks for the image file");
-	Help_Line(&w, "  %s %-16s %s", program, "IMAGE [IMAGE...]", "converts the images");
+	Help_Line(&w, "  %s %-16s %s", program, "", "interactive: asks for the image files");
+	Help_Line(&w, "  %s %-16s %s", program, "IMAGE [IMAGE...]", "converts the images and closes");
+	Help_Line(&w, "  %s %-16s %s", program, "--show-editor", "with IMAGEs: opens the editor once converted");
 	Help_Line(&w, "  %s %-16s %s", program, "-h | --help", "shows this help");
 	Help_Line(&w, "");
 	Help_Line(&w, "The size of each image picks the lump:");

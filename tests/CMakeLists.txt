@@ -34,14 +34,18 @@ file(MAKE_DIRECTORY "${TEST_OUTPUT_DIR}")
 add_test(NAME sample_conversion
     COMMAND test_conversion "${PROJECT_SOURCE_DIR}/sample" "${TEST_OUTPUT_DIR}")
 
-# Interactive mode: runs GenerateHexenStartup itself, which writes its lumps into the current directory.
-hexstartup_add_test_executable(test_interactive test_interactive.cpp ${PROJECT_SOURCE_DIR}/src/Interactive.cpp)
-set(TEST_INTERACTIVE_DIR "${CMAKE_CURRENT_BINARY_DIR}/output_interactive")
-file(MAKE_DIRECTORY "${TEST_INTERACTIVE_DIR}")
-add_test(NAME sample_interactive
-    COMMAND test_interactive "${PROJECT_SOURCE_DIR}/sample"
-    WORKING_DIRECTORY "${TEST_INTERACTIVE_DIR}")
+# Convert_Files (both modes): writes its lumps into the current directory.
+hexstartup_add_test_executable(test_convert_files test_convert_files.cpp ${PROJECT_SOURCE_DIR}/src/Convert.cpp)
+set(TEST_CONVERT_DIR "${CMAKE_CURRENT_BINARY_DIR}/output_convert")
+file(MAKE_DIRECTORY "${TEST_CONVERT_DIR}")
+add_test(NAME convert_files
+    COMMAND test_convert_files "${PROJECT_SOURCE_DIR}/sample"
+    WORKING_DIRECTORY "${TEST_CONVERT_DIR}")
 
 # Command line help: the arguments that ask for it, and its text.
 hexstartup_add_test_executable(test_help test_help.cpp ${PROJECT_SOURCE_DIR}/src/Help.cpp)
 add_test(NAME help COMMAND test_help)
+
+# Editor: the view, cursor and tabs logic and the preview screen (EditorModel.cpp), without the MT2D screen.
+hexstartup_add_test_executable(test_editor test_editor.cpp ${PROJECT_SOURCE_DIR}/src/EditorModel.cpp)
+add_test(NAME editor COMMAND test_editor)

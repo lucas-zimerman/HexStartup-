@@ -25,7 +25,9 @@ void MT2D_Draw_Window(unsigned char (*)[MAX_HOR]) {}
 
 #include "Preview.h"
 bool Preview_Available() { return false; }
-void Preview_Show(Image *, Image *, Image *) {}
+
+#include "Editor.h"
+void Editor_Offer(Image *, Image *, Image *) {}
 
 #include <MT2D/MessageBox/MT2D_MessageBox_With_Result.h>
 int MT2D_MessageBox_With_Result(char *, char *, char *, char *) { return 2; }

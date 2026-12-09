@@ -29,18 +29,40 @@ Dependencies:
 ## Usage
 
 ```sh
-HexStartup                              # interactive: asks for the image file
-HexStartup startup.png notch.png netnotch.ppm
-HexStartup --help                       # usage and the image formats this build reads (also -h, -?, /?)
+HexStartup                                                    # interactive: asks for the image files, then converts them
+HexStartup startup.png notch.png netnotch.ppm                 # converts them and closes
+HexStartup --show-editor startup.png notch.png netnotch.ppm   # converts them, then opens the editor
+HexStartup --help                                             # usage and the image formats this build reads (also -h, -?, /?)
 ```
 
 Images can be `.png` or `.ppm` (P6), with at most 16 colors. Other formats are handed to MT2D's sprite loader, so
 an SDL build (`-DMT2D_SDL=ON`) also reads whatever SDL_image supports (BMP, GIF, JPG, TGA, ...). The terminal, Sixel
 and MS-DOS builds only read `.png` and `.ppm`. The size picks the lump:
 640x480 -> `STARTUP.DAT`, 16x23 -> `NOTCH.DAT`, 4x16 -> `NETNOTCH.DAT`. When several files are passed, the palette of
-the 640x480 image is used for all of them.
+the 640x480 image is used for all of them, whatever their order.
 
 Ready-made images to try it with are in [`sample/`](sample/).
+
+## Editor
+
+After converting in interactive mode (or with `--show-editor` on the command line), HexStartup opens the editor (interactive mode asks first) when the build can draw images (SDL window, Sixel terminal or
+MS-DOS VGA) and a 640x480 STARTUP image was given. The TITLE, NOTCH and NETNOTCH views edit their images pixel by
+pixel. PREVIEW shows the STARTUP screen with the notches filling in, like Hexen does. H shows the keys:
+
+| Key | |
+| --- | --- |
+| Arrows | move the cursor (PREVIEW: move the view) |
+| Z | arrows move 1 or 10 pixels |
+| SPACE | paint the pixel with the current color |
+| 0-9, A-F | pick the current color |
+| P | take the color of the pixel |
+| X | change the RGB of the current color (0-63, as Hexen stores it) |
+| + / - | zoom in / out |
+| TAB | next view |
+| S | save the lumps |
+| ESC | leave the editor |
+
+The SDL build draws its text with `msdos_fnt.png`, copied next to the executable by the build.
 
 ## Updating MT2D
 

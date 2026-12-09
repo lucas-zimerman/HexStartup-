@@ -22,6 +22,18 @@ bool Help_IsShowEditorArg(const char *arg) {
 	return arg && (strcmp(arg, "--show-editor") == 0 || strcmp(arg, "/show-editor") == 0);
 }
 
+int Help_DitherArg(const char *arg, DitherMode *mode) {
+	if (!arg || (strncmp(arg, "--dither=", 9) != 0 && strncmp(arg, "/dither=", 8) != 0)) {
+		return 0;
+	}
+	const char *value = strchr(arg, '=') + 1;
+	if (strcmp(value, "none") == 0) *mode = DITHER_NONE;
+	else if (strcmp(value, "ordered") == 0) *mode = DITHER_ORDERED;
+	else if (strcmp(value, "fs") == 0) *mode = DITHER_FLOYD;
+	else return -1;
+	return 1;
+}
+
 // argv[0] without its folder, so the usage lines stay short ("C:\HEX\HEXSTART.EXE" -> "HEXSTART.EXE").
 static const char *Help_ProgramName(const char *program) {
 	if (!program || !*program) {
@@ -70,6 +82,7 @@ char *Help_Text(char *text, size_t size, const char *program) {
 	Help_Line(&w, "  %s %-16s %s", program, "", "interactive: asks for the image files");
 	Help_Line(&w, "  %s %-16s %s", program, "IMAGE [IMAGE...]", "converts the images and closes");
 	Help_Line(&w, "  %s %-16s %s", program, "--show-editor", "with IMAGEs: opens the editor once converted");
+	Help_Line(&w, "  %s %-16s %s", program, "--dither=MODE", "none, ordered or fs: no DITHER picker");
 	Help_Line(&w, "  %s %-16s %s", program, "-h | --help", "shows this help");
 	Help_Line(&w, "");
 	Help_Line(&w, "The size of each image picks the lump:");
@@ -91,6 +104,6 @@ char *Help_Text(char *text, size_t size, const char *program) {
 #else
 	Help_Line(&w, "  (an SDL build, -DMT2D_SDL=ON, also reads BMP, GIF, JPG, TGA, ...)");
 #endif
-	Help_Line(&w, "Images must have at most 16 colors.");
+	Help_Line(&w, "A TITLE with more than 16 colors is reduced to 16: --dither, or the picker.");
 	return text;
 }

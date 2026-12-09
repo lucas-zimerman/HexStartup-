@@ -8,6 +8,7 @@
 #include <MT2D/File/MT2D_File.h>
 #include "Convert.h"
 #include "Editor.h"
+#include "DitherPicker.h"
 #include "Interactive.h"
 
 extern char str_buffer[200];
@@ -65,7 +66,8 @@ void Interactive_Run() {
 
 	screen_reset();
 	HexenLumpSet lumps;
-	if (Convert_Files(paths, count, &lumps)) {
+	ConvertOptions options = { 0, DitherPicker_Run }; // a TITLE with more than 16 colors: the DITHER picker asks how
+	if (Convert_Files(paths, count, &lumps, &options)) {
 		Convert_ShowDone(&lumps);
 		Editor_Offer(lumps.Startup, lumps.Notch, lumps.NetNotch);
 	}

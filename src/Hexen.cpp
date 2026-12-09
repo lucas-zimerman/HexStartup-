@@ -84,6 +84,17 @@ Image *Image_Create_IndexedHexenGraphic(Image *image, Pixel *palette) {
 	return img;
 }
 
+Image *Hexen_CreateIndexedImage(int width, int height, unsigned char *indexes, Pixel *palette) {
+	Image *img = Image_CreateBlank();
+	img->Width = width;
+	img->Height = height;
+	img->ImagePointer = indexes;
+	img->Loaded = true;
+	img->Palette = palette;
+	img->Type = Hexen_GetImageType(width, height);
+	return img;
+}
+
 static MT2D_FILE *Hexen_OpenLump(char *PATH) {
 	MT2D_FILE *f = MT2D_FILE_OPEN(PATH, "wb");
 	if (!f) {

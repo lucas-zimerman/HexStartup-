@@ -11,32 +11,12 @@
 #include <MT2D/MessageBox/MT2D_MessageBox.h>
 #include <MT2D/MessageBox/MT2D_MessageBox_With_Result.h>
 #include "Editor.h"
+#include "EditorDraw.h"
 #include "EditorModel.h"
 #include "Preview.h"
 
 void screen_reset(); // Source.cpp
 
-// The screen image sprites are placed on, and how many text rows cover it. The MS-DOS VGA screen is 320x200 and draws
-// sprites at their real size, the Sixel terminal shows 24 rows. Every sprite here is made at the size it is drawn, so the
-// image area and the color squares line up with the text on all of them.
-#if defined(MSDOS_USE_GRAPHICS)
-static const int ScreenW = 320, ScreenH = 200, ScreenRows = 25;
-#elif defined(MT2D_LINUX_SIXEL)
-static const int ScreenW = 320, ScreenH = 240, ScreenRows = 24;
-#else
-static const int ScreenW = 320, ScreenH = 240, ScreenRows = MAX_VER;
-#endif
-
-static int RowY(int row) { return row * ScreenH / ScreenRows; }
-static int ColX(int col) { return col * ScreenW / MAX_HOR; }
-
-// Layout: the header takes the first rows, the panel the columns from PanelCol on, the image gets the rest. The panel is
-// as narrow as 3 colors per row allow (5 columns each, the '>' of the current one before its '['), so the image gets
-// as much of the screen as it can.
-static const int HeaderRows = 3;
-static const int PaletteColumns = 3;
-static const int PanelText = MAX_HOR - 1 - PaletteColumns * 5;
-static const int PanelCol = PanelText - 2;
 static const int CurrentRow = HeaderRows + 1;
 static const int CurrentCol = PanelText + 8;  // the "[  ]" of the current color
 static const int PaletteRow = HeaderRows + 5; // the last info row (step), the colors start under it
@@ -65,27 +45,12 @@ static bool IsEditTab(int tab) { return tab != EDITOR_TAB_PREVIEW; }
 
 // The swatch of palette slot i: its "[  ]" on the screen.
 static void SlotCell(int i, int *row, int *col) {
-	*row = PaletteRow + 2 + (i / PaletteColumns) * 2;
-	*col = PanelText + (i % PaletteColumns) * 5;
-}
-
-static Sprite *MakeSwatch(int index, const Pixel *colors) {
-	int w = ColX(2), h = ScreenH / ScreenRows - 2;
-	MT2D_SpriteRaw *raw = MT2D_SpriteRaw_Create(w, h, Preview_IsRgba());
-	if (!raw) return 0;
-	for (int i = 0; i < w * h; i++) {
-		Preview_SetCell(raw, i, index, colors);
-	}
-	Sprite *s = MT2D_Sprite_Create_From_Raw(raw, true, w, h);
-	MT2D_SpriteRaw_Free(raw);
-	return s;
+	Draw_SlotCell(PaletteRow + 2, i, row, col);
 }
 
 // Draws the swatch of a color inside the "[  ]" whose '[' is at (row, col).
 static void RenderSwatch(EditorState *st, int index, int row, int col) {
-	if (st->Swatches[index]) {
-		Sprite_Render_on_Window(st->Swatches[index], DISPLAY_WINDOW1, ColX(col + 1), RowY(row) + 1);
-	}
+	Draw_RenderSwatch(st->Swatches[index], row, col);
 }
 
 static const unsigned char *TabIndexes(EditorState *st) {
@@ -97,41 +62,9 @@ static bool IsLight(const Pixel *c) {
 	return (c->red * 3 + c->green * 6 + c->blue) / 10 >= 128;
 }
 
-// SDL and Sixel stretch an image sprite to the size it is drawn at (ScaleX/ScaleY), the MS-DOS VGA screen draws it at its
-// real size. Where sprites stretch, the view is made of the image pixels themselves and the backend scales it to the
-// window: a zoomed out image keeps its detail on a window larger than 320x240. On VGA it is made at the screen size.
-#if defined(MSDOS_USE_GRAPHICS)
-static const bool SpritesStretch = false;
-#else
-static const bool SpritesStretch = true;
-#endif
-
 // The part of the image in view, at (*sx,*sy) on the screen.
 static Sprite *MakeViewSprite(EditorState *st, int *sx, int *sy) {
-	const EditorView *v = &st->Views[st->Tab];
-	const unsigned char *idx = TabIndexes(st);
-	int w, h, vw, vh;
-	EditorView_ScreenRect(v, sx, sy, &w, &h);
-	EditorView_Visible(v, &vw, &vh);
-	if (w <= 0 || h <= 0) return 0;
-	// raw cell (x,y) shows image pixel (ViewX + x * 100 / zoom, ...), or the pixel itself when the sprite stretches
-	int rw = SpritesStretch ? vw : w, rh = SpritesStretch ? vh : h;
-	int scale = SpritesStretch ? 100 : v->Zoom;
-	MT2D_SpriteRaw *raw = MT2D_SpriteRaw_Create(rw, rh, Preview_IsRgba());
-	if (!raw) return 0;
-	for (int y = 0; y < rh; y++) {
-		int iy = v->ViewY + y * 100 / scale;
-		if (iy >= v->ImageH) iy = v->ImageH - 1;
-		const unsigned char *line = idx + iy * v->ImageW;
-		for (int x = 0; x < rw; x++) {
-			int ix = v->ViewX + x * 100 / scale;
-			if (ix >= v->ImageW) ix = v->ImageW - 1;
-			Preview_SetCell(raw, y * rw + x, line[ix], st->Colors);
-		}
-	}
-	Sprite *s = MT2D_Sprite_Create_From_Raw(raw, true, w, h);
-	MT2D_SpriteRaw_Free(raw);
-	return s;
+	return Draw_MakeViewSprite(&st->Views[st->Tab], TabIndexes(st), st->Colors, 0, sx, sy);
 }
 
 // The cursor, drawn over the view: a frame on the screen pixels of the cursor pixel (black or white, whichever shows
@@ -169,13 +102,13 @@ static Sprite *MakeCursorSprite(EditorState *st, int *cx, int *cy) {
 }
 
 static void Text(const char *s, int row, int col) {
-	insert_string_on_display((char*)s, row, col, DISPLAY_WINDOW1);
+	Draw_Text(s, row, col);
 }
 
 // The header and the panel, text only.
 static void DrawLayout(EditorState *st) {
 	char buf[40];
-	MT2D_Create_Window_Layout(0, 0, MAX_HOR - 1, HeaderRows - 1, false, false, false, ' ', DISPLAY_WINDOW1);
+	Draw_Frames();
 	int col = 2;
 	for (int tab = 0; tab < EDITOR_TAB_COUNT; tab++) {
 		if (!st->Available[tab]) continue;
@@ -187,8 +120,6 @@ static void DrawLayout(EditorState *st) {
 		Text("* not saved", 1, MAX_HOR - 13);
 	}
 
-	MT2D_Create_Window_Layout(PanelCol, HeaderRows, MAX_HOR - 1 - PanelCol, ScreenRows - 1 - HeaderRows, false, false, false,
-		' ', DISPLAY_WINDOW1);
 	const EditorView *v = &st->Views[st->Tab];
 	Text("Current", CurrentRow, PanelText);
 	Text("[  ]", CurrentRow, CurrentCol);
@@ -207,14 +138,7 @@ static void DrawLayout(EditorState *st) {
 	Text(buf, CurrentRow + 3, PanelText);
 	snprintf(buf, sizeof(buf), "Step %d (Z)", st->Step);
 	Text(buf, PaletteRow, PanelText);
-	for (int i = 0; i < 16; i++) {
-		int row, c;
-		SlotCell(i, &row, &c);
-		snprintf(buf, sizeof(buf), "%X", i);
-		Text(buf, row - 1, c + 1);
-		Text("[  ]", row, c);
-		if (i == st->Color) Text(">", row, c - 1);
-	}
+	Draw_PaletteText(PaletteRow + 2, st->Color);
 	Text("H Help", ScreenRows - 3, PanelText);
 	Text("TAB change", ScreenRows - 2, PanelText);
 }
@@ -263,13 +187,8 @@ static void DrawFrame(EditorState *st) {
 	MT2D_Draw_Window(DISPLAY_WINDOW1);
 }
 
-// An arrow key comes as two values (see MT2D_Keyboard.h): the second one is read here.
 static int ReadKey() {
-	int key = MT2D_Keyboard_keytouched();
-	if (key == arrow_key_pressed) {
-		return 256 + MT2D_Keyboard_keytouched();
-	}
-	return key;
+	return Draw_ReadKey();
 }
 
 // The key pressed within ms milliseconds, or -1.
@@ -296,80 +215,33 @@ static void ShowHelp(EditorState *st) {
 		"S        save the lumps",
 		"ESC      leave the editor",
 	};
-	const int n = sizeof(lines) / sizeof(lines[0]);
-	const int x = 10, y = 5, w = 56;
 	ClearScreen(st);
 	DrawLayout(st);
-	MT2D_Create_Window_Layout(x, y, w, n + 5, true, true, false, ' ', DISPLAY_WINDOW1);
-	Text("HELP", y + 1, x + 2);
-	for (int i = 0; i < n; i++) {
-		Text(lines[i], y + 3 + i, x + 2);
-	}
-	Text("Press any key.", y + n + 4, x + 2);
-	MT2D_Draw_Window(DISPLAY_WINDOW1);
-	ReadKey();
+	Draw_HelpBox(lines, sizeof(lines) / sizeof(lines[0]));
 }
 
-// Hexen keeps 6 bits per component (0..63, what STARTUP.DAT stores), the palette in memory 8.
-static unsigned char From6Bit(int v) { return (unsigned char)((v << 2) | (v >> 4)); }
+static void ColorChanged(void *ctx, int c) {
+	EditorState *st = (EditorState*)ctx;
+	ClearScreen(st); // the old swatch may be queued until this
+	if (st->Swatches[c]) Sprite_Delete(st->Swatches[c]);
+	st->Swatches[c] = Draw_MakeSwatch(c, st->Images[0]->Palette);
+	Preview_SetScreenPalette(st->Images[0]->Palette);
+}
+
+static void ColorDrawBehind(void *ctx) {
+	EditorState *st = (EditorState*)ctx;
+	DrawLayout(st);
+	RenderPanelSwatches(st);
+}
+
+static Sprite *ColorSwatch(void *ctx, int c) { return ((EditorState*)ctx)->Swatches[c]; }
 
 // X: changes the RGB of the current color. Every lump shares the STARTUP palette, the image and the panel show the change
-// at once. ENTER keeps it, ESC puts the old color back.
+// at once.
 static void ColorMenu(EditorState *st) {
-	Pixel *pal = st->Images[0]->Palette;
-	const int c = st->Color;
-	const Pixel old = pal[c];
-	int value[3] = { old.red >> 2, old.green >> 2, old.blue >> 2 };
-	static const char *names[3] = { "Red", "Green", "Blue" };
-	const int x = 6, y = 6, w = 44, h = 12;
-	int sel = 0;
-	char buf[48];
-	for (;;) {
-		pal[c].red = From6Bit(value[0]);
-		pal[c].green = From6Bit(value[1]);
-		pal[c].blue = From6Bit(value[2]);
-		ClearScreen(st); // the old swatch may be queued until this
-		if (st->Swatches[c]) Sprite_Delete(st->Swatches[c]);
-		st->Swatches[c] = MakeSwatch(c, pal);
-		Preview_SetScreenPalette(pal);
-		DrawLayout(st);
-		MT2D_Create_Window_Layout(x, y, w, h, true, true, false, ' ', DISPLAY_WINDOW1);
-		snprintf(buf, sizeof(buf), "COLOR %X", c);
-		Text(buf, y + 1, x + 2);
-		for (int i = 0; i < 3; i++) {
-			snprintf(buf, sizeof(buf), "%c %-6s %2d / 63", i == sel ? '>' : ' ', names[i], value[i]);
-			Text(buf, y + 3 + i, x + 2);
-		}
-		Text("Color", y + 7, x + 4);
-		Text("[  ]", y + 7, x + 11);
-		snprintf(buf, sizeof(buf), "Step %d (Z)", st->Step);
-		Text(buf, y + 7, x + 20);
-		Text("Up/Down: component  Left/Right: change", y + 9, x + 2);
-		Text("ENTER: keep  ESC: cancel", y + 10, x + 2);
-		RenderPanelSwatches(st);
-		RenderSwatch(st, c, y + 7, x + 11);
-		MT2D_Draw_Window(DISPLAY_WINDOW1);
-
-		int key = ReadKey();
-		switch (key) {
-		case 256 + arrow_up_pressed:    sel = (sel + 2) % 3; break;
-		case 256 + arrow_down_pressed:  sel = (sel + 1) % 3; break;
-		case 256 + arrow_left_pressed:  value[sel] = value[sel] - st->Step < 0 ? 0 : value[sel] - st->Step; break;
-		case 256 + arrow_right_pressed: value[sel] = value[sel] + st->Step > 63 ? 63 : value[sel] + st->Step; break;
-		case 'z': case 'Z':
-			st->Step = st->Step == 1 ? 10 : 1;
-			break;
-		case enter_pressed:
-			if (memcmp(&pal[c], &old, sizeof(old)) != 0) st->Modified[0] = true; // the palette is saved in STARTUP.DAT
-			return;
-		case escape_pressed:
-			pal[c] = old;
-			ClearScreen(st);
-			if (st->Swatches[c]) Sprite_Delete(st->Swatches[c]);
-			st->Swatches[c] = MakeSwatch(c, pal);
-			Preview_SetScreenPalette(pal);
-			return;
-		}
+	ColorDialogHooks hooks = { st, ColorChanged, ColorDrawBehind, ColorSwatch };
+	if (Draw_ColorDialog(st->Images[0]->Palette, st->Color, &st->Step, &hooks, 6)) {
+		st->Modified[0] = true; // the palette is saved in STARTUP.DAT
 	}
 }
 
@@ -492,7 +364,7 @@ void Editor_Run(Image *startup, Image *notch, Image *netNotch) {
 		}
 	}
 	for (int i = 0; i < 16; i++) {
-		st.Swatches[i] = MakeSwatch(i, st.Colors);
+		st.Swatches[i] = Draw_MakeSwatch(i, st.Colors);
 	}
 	Preview_SetScreenPalette(st.Colors);
 	// drop the key of the message box that was just answered

@@ -98,12 +98,6 @@ static void Remap(PickerState *st);
 // out of its way: the image is trimmed to the rows above imageEnd (0: no image).
 static void DrawContent(PickerState *st, int imageEnd) {
 	char buf[40];
-	// A new palette is mapped again, but not while its colors are being changed: then the image just shows each entry with
-	// its new color, which is instant (on the palette screens of MS-DOS VGA and Sixel it is only the screen palette), and
-	// the mapping is done once the dialog is closed.
-	if (!st->Recoloring && memcmp(st->Mapped, st->Palette, sizeof(st->Mapped)) != 0) {
-		Remap(st);
-	}
 	DrawHeader(st, 0);
 	int n = SettingCount(st->Settings.Mode);
 	if (n == 0) {
@@ -145,6 +139,12 @@ static void DrawContent(PickerState *st, int imageEnd) {
 }
 
 static void DrawFrame(PickerState *st) {
+	// A new palette is mapped again, but not while its colors are being changed (the color dialog does not come here): then
+	// the image just shows each entry with its new color, which is instant (on the palette screens of MS-DOS VGA and Sixel
+	// it is only the screen palette), and the mapping is done once the dialog is closed.
+	if (memcmp(st->Mapped, st->Palette, sizeof(st->Mapped)) != 0) {
+		Remap(st);
+	}
 	ClearScreen(st);
 	DrawContent(st, -1);
 	MT2D_Draw_Window(DISPLAY_WINDOW1);
@@ -162,11 +162,10 @@ static void ZoomCentered(EditorView *v, int dir) {
 }
 
 static void Remap(PickerState *st) {
-	// a slow machine (MS-DOS) takes a moment: say so
-	ClearScreen(st);
-	DrawHeader(st, "WORKING...");
+	// a slow machine (MS-DOS) takes a moment: say so over the last frame, which stays (its sprites are queued until the
+	// next clear)
+	Draw_Text("WORKING...                       ", 1, MAX_HOR - 33); // over the keys of the header, the rest stays
 	MT2D_Draw_Window(DISPLAY_WINDOW1);
-	MT2D_Clear_Main_Window();
 	if (memcmp(st->Mapped, st->Palette, sizeof(st->Mapped)) != 0) {
 		QuantizeLookup *l = QuantizeLookup_Create(st->Palette);
 		if (l) {

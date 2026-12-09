@@ -327,29 +327,24 @@ void Quantize_Palette(const QuantizeSource *sources, int count, Pixel *out) {
 // Lookup
 // ------------------------------------------------------------------------------------------------------------------
 
-#if defined(__DJGPP__)
-#define QUANTIZE_NO_TABLE 1
-#endif
+// The table is filled as the colors come: an image (also dithered) only meets a few thousand of the 262144 colors, so
+// most pixels are one read and the table costs nothing to make. That matters on a slow machine (MS-DOS), where filling all
+// of it, or searching the palette for every pixel, takes seconds. The results are the same as a full table.
+static const unsigned char Unknown = 0xFF;
 
 struct QuantizeLookup {
 	Pixel Palette[QuantizeColors];
-	unsigned char *Table; // 64 * 64 * 64, or 0
+	unsigned char *Table; // 64 * 64 * 64 entries, Unknown until looked up; 0 without memory (then every lookup searches)
 };
 
 QuantizeLookup *QuantizeLookup_Create(const Pixel *palette) {
 	QuantizeLookup *l = (QuantizeLookup*)malloc(sizeof(QuantizeLookup));
 	if (!l) return 0;
 	memcpy(l->Palette, palette, sizeof(l->Palette));
-	l->Table = 0;
-#if !defined(QUANTIZE_NO_TABLE)
 	l->Table = (unsigned char*)malloc(64 * 64 * 64);
 	if (l->Table) {
-		for (int key = 0; key < 64 * 64 * 64; key++) {
-			Pixel c = KeyColor(key);
-			l->Table[key] = (unsigned char)Quantize_NearestDirect(l->Palette, &c);
-		}
+		memset(l->Table, Unknown, 64 * 64 * 64);
 	}
-#endif
 	return l;
 }
 
@@ -361,14 +356,16 @@ void QuantizeLookup_Free(QuantizeLookup *lookup) {
 }
 
 int QuantizeLookup_Nearest(const QuantizeLookup *lookup, int r, int g, int b) {
-	if (lookup->Table) {
-		return lookup->Table[Key6(r >> 2, g >> 2, b >> 2)];
+	int key = Key6(r >> 2, g >> 2, b >> 2);
+	if (lookup->Table && lookup->Table[key] != Unknown) {
+		return lookup->Table[key];
 	}
-	Pixel c;
-	c.red = (unsigned char)r;
-	c.green = (unsigned char)g;
-	c.blue = (unsigned char)b;
-	return Quantize_NearestDirect(lookup->Palette, &c);
+	Pixel c = KeyColor(key);
+	int index = Quantize_NearestDirect(lookup->Palette, &c);
+	if (lookup->Table) {
+		lookup->Table[key] = (unsigned char)index; // the entries change, not the lookup: what it answers stays the same
+	}
+	return index;
 }
 
 // ------------------------------------------------------------------------------------------------------------------

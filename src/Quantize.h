@@ -26,8 +26,8 @@ int Quantize_Distance(const Pixel *a, const Pixel *b);
 // The index of the color of palette (QuantizeColors entries) nearest to c, the first one on a tie.
 int Quantize_NearestDirect(const Pixel *palette, const Pixel *c);
 
-// The nearest palette index for every 6 bit color (64 * 64 * 64 bytes), so the mapping does not search the palette
-// per pixel. On MS-DOS (DJGPP) there is no table and every lookup searches the palette.
+// The nearest palette index for every 6 bit color (64 * 64 * 64 bytes, filled the first time each color is looked up),
+// so the mapping does not search the palette per pixel. A color is looked up as its 6 bit value, as Hexen stores it.
 struct QuantizeLookup;
 QuantizeLookup *QuantizeLookup_Create(const Pixel *palette);
 void QuantizeLookup_Free(QuantizeLookup *lookup);

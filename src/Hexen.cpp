@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <stdint.h>
 #include "Image.h"
+#include "Quantize.h"
 #include <MT2D/MessageBox/MT2D_MessageBox.h>
 #include <MT2D/File/MT2D_File.h>
 #include <vector>
@@ -54,9 +55,9 @@ unsigned char Get_PlanarBitsFilter(unsigned char *DataArray, unsigned char Mask)
 
 Image *Image_Create_IndexedHexenGraphic(Image *image, Pixel *palette) {
 	int Raw_size = image->Width * image->Height;
-	// Pixels with no matching palette color get index 0.
+	// Pixels with no matching palette color get the nearest one.
 	unsigned char *Raw = (unsigned char*)calloc(Raw_size, sizeof(unsigned char));
-	int i = 0, k = 0;
+	int i = 0;
 	if (!palette) {
 		// No STARTUP image to take the palette from: the caller already warned that the palette is all zero.
 		palette = (Pixel*)calloc(16, sizeof(Pixel));
@@ -65,13 +66,7 @@ Image *Image_Create_IndexedHexenGraphic(Image *image, Pixel *palette) {
 	//save the indexed color in a new struct
 	for (i = 0; i < Raw_size; i++) {
 		Image_GetPixel(image, i, tmp);
-		for (k = 0; k < 16; k++) {
-			if (palette[k].red == tmp->red && palette[k].green == tmp->green && palette[k].blue == tmp->blue) {
-				Raw[i] = k;
-				break;
-			}
-		}
-
+		Raw[i] = (unsigned char)Quantize_NearestDirect(palette, tmp);
 	}
 	free(tmp);
 	Image *img = Image_CreateBlank();

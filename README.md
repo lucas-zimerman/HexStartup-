@@ -46,7 +46,8 @@ Images can be `.png` or `.ppm` (P6). Other formats are handed to MT2D's sprite l
 an SDL build (`-DMT2D_SDL=ON`) also reads whatever SDL_image supports (BMP, GIF, JPG, TGA, ...). The terminal, Sixel
 and MS-DOS builds only read `.png` and `.ppm`. The size picks the lump:
 640x480 -> `STARTUP.DAT`, 16x23 -> `NOTCH.DAT`, 4x16 -> `NETNOTCH.DAT`. When several files are passed, the palette of
-the 640x480 image is used for all of them, whatever their order.
+the 640x480 image is used for all of them, whatever their order. A NOTCH or NETNOTCH color that is not in the palette of
+a TITLE with 16 colors or fewer is replaced by the nearest one, with a warning.
 
 Ready-made images to try it with are in [`sample/`](sample/).
 

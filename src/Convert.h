@@ -23,7 +23,8 @@ struct ConvertOptions {
 
 // Loads the images and makes their lumps in memory (PART 1 - 3), nothing is written. The 640x480 image gives the
 // palette of every lump, whatever its place in the list; without one the palette is all zero (the user is warned).
-// A TITLE with at most 16 colors keeps them exactly. One with more gets a 16 color palette chosen from it and the notches
+// A TITLE with at most 16 colors keeps them exactly, and a notch color that is not one of them becomes the nearest one
+// (the user is warned). One with more gets a 16 color palette chosen from it and the notches
 // (Quantize.h), and is mapped to it as options says; the notches are mapped to the nearest colors.
 // Returns false, after a message box saying why, when an image can not be loaded or has a size that is not a lump,
 // and without one when the picker was cancelled.

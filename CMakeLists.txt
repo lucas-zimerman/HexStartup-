@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.15)
-project(HexStartup VERSION 2.0 LANGUAGES C CXX)
+project(HexStartup VERSION 3.0.0 LANGUAGES C CXX)
 
 # HexStartup++: converts 16 color images (PPM / PNG) into Hexen STARTUP, NOTCH and NETNOTCH lumps.
 #

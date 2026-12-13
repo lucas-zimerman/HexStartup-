@@ -76,7 +76,7 @@ char *Help_Text(char *text, size_t size, const char *program) {
 		text[0] = '\0';
 	}
 	program = Help_ProgramName(program);
-	Help_Line(&w, "HexStartup++ v2.0 - makes the Hexen STARTUP, NOTCH and NETNOTCH lumps");
+	Help_Line(&w, "HexStartup++ v3.0.0 - makes the Hexen STARTUP, NOTCH and NETNOTCH lumps");
 	Help_Line(&w, "");
 	Help_Line(&w, "Usage:");
 	Help_Line(&w, "  %s %-16s %s", program, "", "interactive: asks for the image files");

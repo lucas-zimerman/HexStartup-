@@ -57,6 +57,19 @@ static Pixel *ReadPixels(Image *img) {
 	return px;
 }
 
+// How many pixels of image got a palette color other than their own.
+static int CountChangedColors(Image *image, const Image *lump) {
+	const unsigned char *indexes = (const unsigned char*)lump->ImagePointer;
+	int n = (int)(image->Width * image->Height), changed = 0;
+	for (int i = 0; i < n; i++) {
+		Pixel p;
+		Image_GetPixel(image, i, &p);
+		const Pixel &c = lump->Palette[indexes[i]];
+		if (p.red != c.red || p.green != c.green || p.blue != c.blue) changed++;
+	}
+	return changed;
+}
+
 // A notch pixel counts as this many TITLE pixels when the palette is chosen: the notches are small but they are drawn
 // with the TITLE palette too, so their colors should get a slot.
 static const int NotchWeight = 64;
@@ -208,6 +221,21 @@ bool Convert_Images(char **paths, int count, HexenLumpSet *out, const ConvertOpt
 				}
 				StepResult(ok ? "OK" : "FAILED", 2, 34);
 				if (!ok) MT2D_MessageBox("ERROR: the images could not be converted.");
+				// The notches have no palette of their own: say so when their colors are not the STARTUP ones. Only the
+				// images that are saved (the last of each size) count.
+				for (int i = 0; i < count && ok && palette; i++) {
+					LumpKind kind = KindOf(images[i]);
+					bool replaced = false;
+					for (int j = i + 1; j < count; j++) replaced = replaced || KindOf(images[j]) == kind;
+					if (kind == LUMP_STARTUP || replaced) continue;
+					int changed = CountChangedColors(images[i], lumps[i]);
+					if (changed) {
+						snprintf(str_buffer, sizeof(str_buffer), "WARNING!: %d pixel%s of %s %s not in the STARTUP palette, "
+							"the nearest colors were used.", changed, changed == 1 ? "" : "s", LumpFile[kind],
+							changed == 1 ? "uses a color" : "use colors");
+						MT2D_MessageBox(str_buffer);
+					}
+				}
 			}
 		}
 	}

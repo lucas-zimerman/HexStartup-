@@ -13,6 +13,7 @@
 
 #include "Image.h"
 #include "Pixel.h"
+#include "Quantize.h"
 #include "lump_check.h"
 #include "mt2d_stubs.h"
 
@@ -210,7 +211,7 @@ static void CheckPpmHeaders(const std::string &out, const RefImage &notch_ref) {
 }
 
 // HexStartup indexes the notch with the STARTUP palette (the lumps have no palette of their own). A notch pixel whose
-// color is not in that palette can not be shown correctly in game: it is stored as index 0, whatever color that is.
+// color is not in that palette can not be shown exactly in game: it is stored as the nearest color of the palette.
 // The first notch row is painted with a color the STARTUP image does not have, the rest is the normal notch.
 static void CheckNotchColorMismatch(const std::string &in, const std::string &out, const RefImage &notch_ref) {
 	std::printf("-- notch colors that are not in the startup palette\n");
@@ -250,7 +251,9 @@ static void CheckNotchColorMismatch(const std::string &in, const std::string &ou
 	int bad = 0;
 	for (int i = 0; i < NOTCH_W * NOTCH_H; ++i) {
 		if (i < NOTCH_W) {
-			CHECK(index[i] == 0, "stray pixel %d got index %d, expected 0", i, index[i]);
+			const Pixel c = {stray.r, stray.g, stray.b};
+			const int nearest = Quantize_NearestDirect(palette, &c);
+			CHECK(index[i] == nearest, "stray pixel %d got index %d, expected %d", i, index[i], nearest);
 			continue;
 		}
 		const Pixel &p = palette[index[i]];

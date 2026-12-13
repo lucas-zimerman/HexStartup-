@@ -204,6 +204,29 @@ int main(int argc, char **argv) {
 		CHECK(lumps.Notch && !lumps.Startup, "wrong lumps returned");
 	}
 
+	std::printf("-- a notch color that is not in the STARTUP palette: warned\n");
+	{
+		FILE *f = std::fopen("stray.ppm", "wb");
+		if (f) {
+			std::fprintf(f, "P6\n%d %d\n255\n", NOTCH_W, NOTCH_H);
+			for (int i = 0; i < NOTCH_W * NOTCH_H; i++) {
+				const Rgb c = i < NOTCH_W ? Rgb{252, 0, 252} : notch_ref.px[i]; // the first row is not a TITLE color
+				std::fputc(c.r, f);
+				std::fputc(c.g, f);
+				std::fputc(c.b, f);
+			}
+			std::fclose(f);
+		}
+		HexenLumpSet lumps;
+		CHECK(Convert({in + "startup.ppm", "stray.ppm"}, &lumps), "conversion failed");
+		CHECK(Stub_Messages().size() == 1 && CountMessages("16 pixels of NOTCH.DAT use colors") == 1,
+		      "expected only the warning about 16 pixels of NOTCH.DAT, got %zu messages", Stub_Messages().size());
+
+		// A later NOTCH replaces it, so nothing that is saved has other colors.
+		CHECK(Convert({in + "startup.ppm", "stray.ppm", in + "notch.ppm"}, &lumps), "conversion failed");
+		ExpectNoMessages("a replaced notch");
+	}
+
 	std::printf("-- an image of another size: nothing is written\n");
 	{
 		FILE *f = std::fopen("odd.ppm", "wb");
